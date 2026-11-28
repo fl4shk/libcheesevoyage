@@ -14,7 +14,10 @@ case class LcvBusDebursterConfig(
   loBusCfg: LcvBusConfig,
   maxNumOutstandingTxns: Int=8,
 ) {
-  require(loBusCfg.mainCfg.allowBurst)
+  require(
+    //loBusCfg.mainCfg.allowBurst
+    loBusCfg.mainCfg.burstKind == LcvBusBurstKind.Linear
+  )
 
   //val loBusCfg = LcvBusConfig(
   //  mainCfg=mainCfg,

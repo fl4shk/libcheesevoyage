@@ -48,7 +48,8 @@ private[libcheesevoyage] case class LcvBusSlicerWithoutBursts(
   cfg: LcvBusSlicerConfig,
 ) extends Component {
   require(
-    !cfg.busCfg.allowBurst,
+    //!cfg.busCfg.allowBurst,
+    cfg.busCfg.burstKind == LcvBusBurstKind.NoBurst,
     s"`LcvBusSlicerWithoutBursts` doesn't support bursts."
   )
   val io = LcvBusSlicerIo(cfg=cfg)
@@ -272,8 +273,9 @@ private[libcheesevoyage] case class LcvBusSlicerAllowBursts(
   cfg: LcvBusSlicerConfig,
 ) extends Component {
   require(
-    cfg.busCfg.allowBurst,
-    s"`LcvBusSlicerAllowBursts` requires support for bursts."
+    //cfg.busCfg.allowBurst,
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear,
+    s"`LcvBusSlicerAllowBursts` requires `burstKind` be `Linear`!."
   )
   //require(
   //  cfg.maxNumOutstandingTxns
@@ -601,13 +603,15 @@ case class LcvBusSlicer(
   val io = LcvBusSlicerIo(cfg=cfg)
   //--------
   val noBurstsArea = (
-    !cfg.busCfg.allowBurst
+    //!cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.NoBurst
   ) generate new Area {
     val impl = LcvBusSlicerWithoutBursts(cfg=cfg)
     io <> impl.io
   }
   val allowBurstsArea = (
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
   ) generate new Area {
     val impl = LcvBusSlicerAllowBursts(cfg=cfg)
     io <> impl.io

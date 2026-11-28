@@ -50,6 +50,12 @@ object LcvCacheKind {
 //    // CPU-style loads/stores stuff
 //  }
 //}
+sealed trait LcvBusBurstKind
+object LcvBusBurstKind {
+  case object Linear extends LcvBusBurstKind
+  case object Circular extends LcvBusBurstKind
+  case object NoBurst extends LcvBusBurstKind
+}
 
 case class LcvBusMainConfig(
   dataWidth: Int,
@@ -57,7 +63,8 @@ case class LcvBusMainConfig(
   //burstSizeWidth: Int,
   //burstCntWidth: Int,//Option[Int],
   //alwaysDoBurst: Boolean,
-  allowBurst: Boolean,
+  //allowBurst: Boolean,
+  burstKind: LcvBusBurstKind,
   burstAlwaysMaxSize: Boolean,
   srcWidth: Int, //Option[Int],
   haveByteEn: Boolean,
@@ -71,7 +78,8 @@ case class LcvBusMainConfig(
     LcvBusMainConfig(
       dataWidth=dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=this.allowBurst,
+      //allowBurst=this.allowBurst,
+      burstKind=this.burstKind,
       burstAlwaysMaxSize=this.burstAlwaysMaxSize,
       srcWidth=this.srcWidth,
       haveByteEn=this.haveByteEn,
@@ -85,7 +93,7 @@ case class LcvBusMainConfig(
     LcvBusMainConfig(
       dataWidth=this.dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=this.allowBurst,
+      burstKind=this.burstKind,
       burstAlwaysMaxSize=this.burstAlwaysMaxSize,
       srcWidth=this.srcWidth,
       haveByteEn=this.haveByteEn,
@@ -99,7 +107,7 @@ case class LcvBusMainConfig(
     LcvBusMainConfig(
       dataWidth=this.dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=this.allowBurst,
+      burstKind=this.burstKind,
       burstAlwaysMaxSize=this.burstAlwaysMaxSize,
       srcWidth=this.srcWidth,
       haveByteEn=true,
@@ -122,7 +130,7 @@ case class LcvBusMainConfig(
     LcvBusMainConfig(
       dataWidth=this.dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=this.allowBurst,
+      burstKind=this.burstKind,
       burstAlwaysMaxSize=this.burstAlwaysMaxSize,
       srcWidth=this.srcWidth,
       haveByteEn=false,
@@ -139,11 +147,14 @@ case class LcvBusMainConfig(
       optTxnCntWidth=this.optTxnCntWidth,
     )
   )
-  def mkCopyWithAllowingBurst(): LcvBusMainConfig = (
+  def mkCopyWithAllowingBurst(
+    burstKind: LcvBusBurstKind
+  ): LcvBusMainConfig = (
     LcvBusMainConfig(
       dataWidth=this.dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=true,
+      //allowBurst=true,
+      burstKind=burstKind,
       burstAlwaysMaxSize=this.burstAlwaysMaxSize,
       srcWidth=this.srcWidth,
       haveByteEn=this.haveByteEn,
@@ -155,7 +166,8 @@ case class LcvBusMainConfig(
     LcvBusMainConfig(
       dataWidth=this.dataWidth,
       addrWidth=this.addrWidth,
-      allowBurst=false,
+      //allowBurst=false,
+      burstKind=LcvBusBurstKind.NoBurst,
       burstAlwaysMaxSize=false,
       srcWidth=this.srcWidth,
       haveByteEn=this.haveByteEn,
@@ -166,7 +178,10 @@ case class LcvBusMainConfig(
 
   val burstCntMaxNumBytes = 64
   val burstCntWidth = log2Up(burstCntMaxNumBytes / (dataWidth / 8))
-  if (!allowBurst) {
+  if (
+    //!allowBurst
+    burstKind == LcvBusBurstKind.NoBurst
+  ) {
     require(!burstAlwaysMaxSize)
   }
 }
@@ -336,7 +351,8 @@ case class LcvBusConfig(
   def dataWidth = mainCfg.dataWidth
   def addrWidth = mainCfg.addrWidth
   //def burstSizeWidth = mainCfg.burstSizeWidth
-  def allowBurst = mainCfg.allowBurst
+  //def allowBurst = mainCfg.allowBurst
+  def burstKind = mainCfg.burstKind
   def burstCntMaxNumBytes = mainCfg.burstCntMaxNumBytes
   def burstCntWidth = mainCfg.burstCntWidth
   def maxBurstSizeMinus1 = (
@@ -755,7 +771,10 @@ case class LcvBusH2dPayload(
   def byteSize = mainNonBurstInfo.byteSize
   //def haveFullWord = mainNonBurstInfo.haveFullWord
   //--------
-  val mainBurstInfo = (cfg.allowBurst) generate (
+  val mainBurstInfo = (
+    //cfg.allowBurst
+    cfg.burstKind != LcvBusBurstKind.NoBurst
+  ) generate (
     LcvBusH2dPayloadMainBurstInfo(cfg=cfg)
   )
   //def burstSize = mainBurstInfo.burstSize
@@ -899,7 +918,10 @@ case class LcvBusD2hPayload(
   def byteSize = mainNonBurstInfo.byteSize
   def addrLo = mainNonBurstInfo.addrLo
   //--------
-  val mainBurstInfo = (cfg.allowBurst) generate (
+  val mainBurstInfo = (
+    //cfg.allowBurst
+    cfg.burstKind != LcvBusBurstKind.NoBurst
+  ) generate (
     LcvBusD2hPayloadMainBurstInfo(cfg=cfg)
   )
   def burstCnt = mainBurstInfo.burstCnt

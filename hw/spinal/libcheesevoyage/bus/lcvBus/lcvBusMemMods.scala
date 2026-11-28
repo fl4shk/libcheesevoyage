@@ -845,11 +845,15 @@ case class LcvBusMem(
     io.extraRamRdData := myMemImpl.io.extraRamRdData
   }
   val myDeburster = (
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind != LcvBusBurstKind.NoBurst
   ) generate (LcvBusDeburster(cfg=LcvBusDebursterConfig(
     loBusCfg=cfg.busCfg
   )))
-  if (cfg.busCfg.allowBurst) {
+  if (
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind != LcvBusBurstKind.NoBurst
+  ) {
     io.bus <> myDeburster.io.loBus
     //myDeburster.io.hiBus <> myMemImpl.io.bus
     myDeburster.io.hiBus.h2dBus.translateInto(
@@ -887,7 +891,10 @@ case class LcvBusMemSlowUnlessBurst(
 ) extends Component {
   //--------
   def busCfg = cfg.busCfg
-  require(busCfg.allowBurst)
+  require(
+    //busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
+  )
   //require(busCfg.haveByteEn)
   //--------
   val io = LcvBusMemIo(cfg=cfg)
@@ -1388,7 +1395,8 @@ object LcvBusMemTestConfig {
       mainCfg=LcvBusMainConfig(
         dataWidth=32,
         addrWidth=32,
-        allowBurst=true,
+        //allowBurst=true,
+        burstKind=LcvBusBurstKind.Linear,
         burstAlwaysMaxSize=true,
         srcWidth=1,
         haveByteEn=false,

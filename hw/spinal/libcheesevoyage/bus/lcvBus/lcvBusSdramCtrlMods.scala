@@ -138,9 +138,12 @@ case class LcvBusSdramCtrlConfig(
       //  //true
       //  false
       //),
-      allowBurst=(
-        true
-        //busCfgAllowBurst
+      //allowBurst=(
+      //  true
+      //  //busCfgAllowBurst
+      //),
+      burstKind=(
+        LcvBusBurstKind.Linear
       ),
       burstAlwaysMaxSize=(
         true
@@ -582,7 +585,8 @@ case class LcvBusSdramCtrl(
   cfg: LcvBusSdramCtrlConfig,
 ) extends Component {
   require(
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
   )
   //--------
   val io = LcvBusSdramCtrlIo(cfg=cfg)

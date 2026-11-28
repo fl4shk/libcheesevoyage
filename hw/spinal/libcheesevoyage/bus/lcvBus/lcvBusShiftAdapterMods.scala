@@ -322,7 +322,10 @@ case class LcvBusByteEnAdapterConfig(
   loBusCfg: LcvBusConfig,
 ) {
   require(!loBusCfg.haveByteEn)
-  require(!loBusCfg.allowBurst)
+  require(
+    //!loBusCfg.allowBurst
+    loBusCfg.burstKind == LcvBusBurstKind.NoBurst
+  )
   val hiBusCfg = LcvBusConfig(
     mainCfg=(
       loBusCfg.mainCfg.mkCopyWithByteEn()
@@ -505,7 +508,8 @@ object LcvBusSlowNonBurstingByteEnAdapterToVerilog extends App {
           mainCfg=LcvBusMainConfig(
             dataWidth=32,
             addrWidth=32,
-            allowBurst=false,
+            //allowBurst=false,
+            burstKind=LcvBusBurstKind.NoBurst,
             burstAlwaysMaxSize=false,
             srcWidth=1,
             haveByteEn=false,

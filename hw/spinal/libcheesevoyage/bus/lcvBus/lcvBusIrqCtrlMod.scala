@@ -15,7 +15,10 @@ case class LcvBusIrqCtrlConfig(
   depth: Int,
   optIrqEnableBusRegInitSeq: Option[Seq[BigInt]]=None,
 ) {
-  require(!busCfg.allowBurst)
+  require(
+    //!busCfg.allowBurst
+    busCfg.burstKind == LcvBusBurstKind.NoBurst
+  )
   //require(busCfg.haveByteEn)
   require(
     depth > 0
@@ -472,7 +475,8 @@ object LcvBusIrqCtrlTestConfig {
       mainCfg=LcvBusMainConfig(
         dataWidth=32,
         addrWidth=32,
-        allowBurst=false,
+        //allowBurst=false,
+        burstKind=LcvBusBurstKind.NoBurst,
         burstAlwaysMaxSize=false,
         srcWidth=1,
         haveByteEn=true,

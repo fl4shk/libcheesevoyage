@@ -81,7 +81,8 @@ case class LcvBusDevSoftReset(
   io.softResetDone := rSoftResetDone
 
   val myAllowBurstArea = (
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
   ) generate (new Area {
     val rRdBurstCnt = (
       Reg(UInt(cfg.busCfg.burstCntWidth bits))
@@ -253,7 +254,8 @@ case class LcvBusDevSoftReset(
   })
   //--------
   val myNoBurstsArea = (
-    !cfg.busCfg.allowBurst
+    //!cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.NoBurst
   ) generate (new Area {
     require(
       false,

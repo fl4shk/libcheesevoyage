@@ -76,6 +76,14 @@ case class LcvBusCacheLineAttrs(
   //--------
   val valid = Bool()
   def fire = valid
+
+  //val lineWordValidVec = (
+  //  // TODO: support this in dcache, maybe
+  //  cacheCfg.kind == LcvCacheKind.I
+  //  && cacheCfg.havePrefetch
+  //) generate (
+  //  UInt(cacheCfg.lineSizeWords bits)
+  //)
   //--------
   val tag = UInt(
     cacheCfg.tagWidth bits
@@ -109,6 +117,7 @@ case class LcvBusCacheBusPairConfig(
   optFormal: Boolean=false,
   dbg: Boolean=true,
 ) {
+
   val havePrefetch = (prefetchNumLinesAhead != None)
   if (havePrefetch) {
     require(
@@ -121,10 +130,16 @@ case class LcvBusCacheBusPairConfig(
   val myRamOptWrHistLengthPlusAddend = myRamOptWrHistLength + 2//1//3//2
   loBusCacheCfg.kind match {
     case LcvCacheKind.Shared => {
-      require(mainCfg.allowBurst)
+      require(
+        //mainCfg.allowBurst
+        mainCfg.burstKind == LcvBusBurstKind.Linear
+      )
     }
     case _ => {
-      require(!mainCfg.allowBurst)
+      require(
+        //!mainCfg.allowBurst
+        mainCfg.burstKind == LcvBusBurstKind.NoBurst
+      )
     }
   }
   val loBusCfg = LcvBusConfig(
@@ -137,7 +152,18 @@ case class LcvBusCacheBusPairConfig(
   )
 
   val hiBusCfg = LcvBusConfig(
-    mainCfg=mainCfg.mkCopyWithAllowingBurst().mkCopyWithByteEn(None),
+    mainCfg=(
+      mainCfg.mkCopyWithAllowingBurst(
+        burstKind=(
+          //LcvBusBurstKind.Linear
+          if (havePrefetch) (
+            LcvBusBurstKind.Circular
+          ) else (
+            LcvBusBurstKind.Linear
+          )
+        )
+      ).mkCopyWithByteEn(None)
+    ),
     cacheCfg=None,//hiBusCacheCfg,
   )
 
@@ -7371,9 +7397,12 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
   //)
 
   val lineWordRamCfg = RamSdpPipeConfig(
-    wordType=UInt(wordWidth bits),
+    wordType=(
+      Flow(UInt(wordWidth bits))
+    ),
     depth=depthLines,
     optIncludeWrByteEn=false,
+    optFwd=true,
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(depthLines)(
       BigInt(0)
@@ -7400,21 +7429,166 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
       RamSdpPipe(cfg=lineAttrsRamCfg)
     )
   )
+  //val perLineWordValidRamCfg = RamSdpPipeConfig(
+  //  wordType=(
+  //    //UInt(lineSizeWords bits)
+  //    Vec.fill(lineSizeWords)(
+  //      Bool()
+  //    )
+  //  ),
+  //  depth=depthLines,
+  //  optIncludeWrByteEn=false,
+  //  optWrHistLength=cfg.myRamOptWrHistLength,
+  //  initBigInt=Some(Array.fill(depthLines)(BigInt(0))),
+  //  arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
+  //  arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
+  //)
+
+  //val perLineWordValidRam = (
+  //  Array.fill(numWays)(
+  //    RamSdpPipe(cfg=perLineWordValidRamCfg)
+  //  )
+  //)
 
   val rdLineWord = Vec.fill(numWays)(
     Vec.fill(lineSizeWords)(
-      UInt(wordWidth bits)
+      //Flow(
+      //  Vec.fill(2)(
+      //    UInt(wordWidth bits)
+      //  )
+      //)
+      Flow(
+        UInt(wordWidth bits)
+      )
     )
   )
+  //val otherRdLineWord = Vec.fill(numWays)(
+  //  Vec.fill(lineSizeWords)(
+  //    Flow(UInt(wordWidth bits))
+  //  )
+  //)
   val rdLineAttrs = Vec.fill(lineAttrsRam.size)(
     Vec.fill(numWays)(
       LcvBusCacheLineAttrs(cfg=loBusCfg)
     )
   )
+
+  // TODO: make this use the (common for FPGAs) extra bit of storage in
+  // true-dual-port RAM
+  val rdPerLineWordValid = Vec.fill(numWays)(
+    Vec.fill(lineSizeWords)(
+      Bool()
+    )
+  )
+
+
+  case class PrefetchInfo(
+  ) extends Bundle {
+    val valid = Bool()
+    def fire = valid
+
+    val cnt = (
+      UInt(
+        log2Up(cfg.prefetchNumLinesAhead.get + 1) + 2 bits
+      )
+    )
+
+    val myTempRange = (
+      loBusCacheCfg.addrWidth - 2
+      downto loBusCfg.prefetchAddrIncrStartIdx
+    )
+
+    val baseAddr = (
+      cloneOf(
+        //rSavedLoH2dPayload.addr(myTempRange)
+        io.loBus.h2dBus.addr(myTempRange)
+      )
+    )
+    def fullAddr = (
+      Cat(
+        baseAddr,
+        U(
+          loBusCfg.prefetchAddrIncrStartIdx bits,
+          default -> False
+        )
+      ).asUInt
+    )
+  }
+
+  val rPrefetchInfo = {
+    val temp = Reg(PrefetchInfo())
+    temp.valid.init(False)
+    temp.cnt.init(
+      cfg.prefetchNumLinesAhead.get //- 1
+    )
+    temp
+  }
+  val rHiH2dBurstCnt = (
+    Vec.fill(2)(
+      Reg(UInt(loBusCfg.burstCntWidth bits))
+      init(0x0)
+    )
+  )
+  val rHiD2hBurstCnt = (
+    Reg(UInt(loBusCfg.burstCntWidth bits))
+    init(0x0)
+  )
+
+  val myCondHaveLineBitPlruRam = (
+    numWays > 1
+  )
+
+  val rSavedRamIdx = (
+    myCondHaveLineBitPlruRam
+  ) generate (
+    Reg(UInt(log2Up(numWays) bits))
+    init(0x0)
+  )
+
+
   for (idx <- 0 until numWays) {
     //rdLineWord(idx) := lineWordRam(idx).io.rdData
     for (jdx <- 0 until lineSizeWords) {
-      rdLineWord(idx)(jdx) := lineWordRam(idx)(jdx).io.rdData
+      //val tempCond = (
+      //  rHiD2hBurstCnt === jdx
+      //  && io.hiBus.d2hBus.fire
+      //  //&& rHiH2dPayload.addr(
+      //  //  rHiH2dPayload.addr
+      //  //) === 
+      //)
+
+      //otherRdLineWord(idx)(jdx).valid := (
+      //  rPrefetchInfo.fire
+      //  //&& (
+      //  //  rPrefetchInfo.baseAddr
+      //  //  === 
+      //  //)
+      //  && rSavedRamIdx === idx
+      //  //&& rHiD2hBurstCnt === jdx
+      //  //&& io.hiBus.d2hBus.fire
+      //  && rHiD2hBurstCnt > jdx + 1
+      //)
+      //otherRdLineWord(idx)(jdx).payload := (
+      //  io.hiBus.d2hBus.data
+      //)
+      //rdLineWord(idx)(jdx).valid := (
+      //  !rPrefetchInfo.fire
+      //  || (
+      //    tempCond
+      //  )
+      //)
+      //rdLineWord(idx)(jdx).payload.head := (
+      //  lineWordRam(idx)(jdx).io.rdData
+      //  //Mux(
+      //  //  tempCond,
+      //  //  io.hiBus.d2hBus.data,
+      //  //  lineWordRam(idx)(jdx).io.rdData
+      //  //)
+      //)
+      rdLineWord(idx)(jdx) := (
+        lineWordRam(idx)(jdx).io.rdData
+      )
+
       lineWordRam(idx)(jdx).io.wrEn := False
     }
     rdLineAttrs.head(idx) := lineAttrsRam.head(idx).io.rdData
@@ -7424,11 +7598,30 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     lineAttrsRam.foreach(item => {
       item(idx).io.wrEn := False
     })
+
+    //rdPerLineWordValid(idx) := perLineWordValidRam(idx).io.rdData
+
+    ////perLineWordValidRam(idx).io.wrEn := False
+    ////perLineWordValidRam(idx).io.wrAddr := 0x0
+    //perLineWordValidRam(idx).io.wrEn := False
   }
 
   val wrLineAttrs = LcvBusCacheLineAttrs(cfg=loBusCfg)
   wrLineAttrs := RegNext(wrLineAttrs, init=wrLineAttrs.getZero)
   wrLineAttrs.allowOverride
+
+  //val wrPerLineWordValid = Vec.fill(numWays)(
+  //  Vec.fill(lineSizeWords)(
+  //    Bool()
+  //  )
+  //)
+  val wrPerLineWordValid = Vec.fill(lineSizeWords)(
+    Bool()
+  )
+  wrPerLineWordValid := (
+    RegNext(wrPerLineWordValid, init=wrPerLineWordValid.getZero)
+  )
+  wrPerLineWordValid.allowOverride
 
   val lineBitPlruRamCfg = RamSdpPipeConfig(
     wordType=UInt(
@@ -7443,9 +7636,6 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
   )
 
-  val myCondHaveLineBitPlruRam = (
-    numWays > 1
-  )
   val lineBitPlruRam = (
     myCondHaveLineBitPlruRam
   ) generate (
@@ -7877,7 +8067,8 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
           )
           .resize(item.io.wrAddr.getWidth)
         )
-        item.io.wrData := lineWord
+        item.io.wrData.valid := True
+        item.io.wrData.payload := lineWord
         //byteEn match {
         //  case Some(byteEn) => {
         //    item.io.wrByteEn := byteEn.asBits
@@ -8006,36 +8197,6 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
   //  temp
   //}
 
-  case class PrefetchInfo(
-  ) extends Bundle {
-    val valid = Bool()
-    def fire = valid
-
-    val cnt = (
-      UInt(
-        log2Up(cfg.prefetchNumLinesAhead.get + 1) + 2 bits
-      )
-    )
-
-    val myTempRange = (
-      loBusCacheCfg.addrWidth - 2
-      downto loBusCfg.prefetchAddrIncrStartIdx
-    )
-
-    val baseAddr = (
-      cloneOf(rSavedLoH2dPayload.addr(myTempRange))
-    )
-    def fullAddr = (
-      Cat(
-        baseAddr,
-        U(
-          loBusCfg.prefetchAddrIncrStartIdx bits,
-          default -> False
-        )
-      ).asUInt
-    )
-  }
-
   //val rSavedInPrefetchVec = (
   //  Vec.fill(
   //    1
@@ -8043,15 +8204,6 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
   //    Reg(Bool(), init=False)
   //  )
   //)
-
-  val rPrefetchInfo = {
-    val temp = Reg(PrefetchInfo())
-    temp.valid.init(False)
-    temp.cnt.init(
-      cfg.prefetchNumLinesAhead.get //- 1
-    )
-    temp
-  }
 
 
   doLineAttrsRamReadSync(
@@ -8219,16 +8371,6 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
   //  //)
   //)
 
-  val rHiH2dBurstCnt = (
-    Vec.fill(2)(
-      Reg(UInt(loBusCfg.burstCntWidth bits))
-      init(0x0)
-    )
-  )
-  val rHiD2hBurstCnt = (
-    Reg(UInt(loBusCfg.burstCntWidth bits))
-    init(0x0)
-  )
   //--------
   def myLoD2hPayload = myLoD2hPushStm.busPayload
   //--------
@@ -8408,13 +8550,6 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
   //    )
   //  }
   //}
-
-  val rSavedRamIdx = (
-    myCondHaveLineBitPlruRam
-  ) generate (
-    Reg(UInt(log2Up(numWays) bits))
-    init(0x0)
-  )
 
   val myHadAnyRecentHazard = Vec.fill(
     3
@@ -8864,13 +8999,21 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
 
           // load, cache hit
           //mySelLoH2dPopStm.ready := True
-          myLoD2hPushStm.valid := True
+          myLoD2hPushStm.valid := (
+            //True
+            rdLineWord(ramIdx)(
+              rDel2LoH2dPayload.addr(
+                myConvBusAddrToLineWordAddrRange
+              )
+            ).fire
+          )
           myLoD2hPushStm.busPayload.data := rdLineWord(ramIdx)(
             rDel2LoH2dPayload.addr(
               //log2Up(lineSizeBytes) - 1 downto log2Up(wordWidth / 8)
               myConvBusAddrToLineWordAddrRange
             )
-          )
+          ).payload
+
           myLoD2hPushStm.busPayload.src := rDel2LoH2dPayload.src
 
           if (!cfg.myFifoThingLoBusCfg.haveByteEn) {
@@ -9124,13 +9267,13 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
               rSavedLoH2dPayload.addr(
                 myConvBusAddrToLineWordAddrRange
               )
-            )
+            ).payload
           ) else (
             rdLineWord.head(
               rSavedLoH2dPayload.addr(
                 myConvBusAddrToLineWordAddrRange
               )
-            )
+            ).payload
           )
         )
       )
@@ -9467,10 +9610,13 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
 
       rHiH2dPayload.isWrite := False
       rHiH2dPayload.src := rSavedLoH2dPayload.src
-      rHiH2dPayload.addr := rSavedLoH2dPayload.burstAddr(
-        someBurstCnt=rHiH2dBurstCnt(1).getZero,
-        incrBurstCnt=false
+      val busAddr = (
+        rSavedLoH2dPayload.burstAddr(
+          someBurstCnt=rHiH2dBurstCnt(1).getZero,
+          incrBurstCnt=false
+        )
       )
+      rHiH2dPayload.addr := busAddr
       rHiD2hBurstCnt := 0x0
       when (RegNext(!hiH2dFifo.io.occupancy.orR, init=False)) {
         rHiH2dValid := True
@@ -9510,6 +9656,62 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
       //    setEn=myArgSetEn,
       //  )
       //}
+      if (myCondHaveLineBitPlruRam) {
+        switch (rSavedRamIdx) {
+          for (ramIdx <- 0 until numWays) {
+            is (ramIdx) {
+              for (wordIdx <- 0 until lineSizeWords) {
+                val item = lineWordRam(ramIdx)(wordIdx)
+
+                item.io.wrEn := True
+                item.io.wrAddr := (
+                  (
+                    busAddr(
+                      busAddr.high
+                      downto myLineWordRamSingleWordAddrRshift
+                    )
+                  )
+                  .resize(item.io.wrAddr.getWidth)
+                )
+                item.io.wrData.valid := False
+                item.io.wrData.payload := item.io.wrData.payload.getZero
+              }
+              
+              //doLineWordRamWrite(
+              //  ramIdx=ramIdx,
+              //  busAddr=myArgBusAddr,
+              //  lineWord=myArgLineWord,
+              //  //byteEn=myArgByteEn,
+              //  setEn=myArgSetEn,
+              //)
+            }
+          }
+        }
+      } else {
+        for (wordIdx <- 0 until lineSizeWords) {
+          val item = lineWordRam.head(wordIdx)
+
+          item.io.wrEn := True
+          item.io.wrAddr := (
+            (
+              busAddr(
+                busAddr.high
+                downto myLineWordRamSingleWordAddrRshift
+              )
+            )
+            .resize(item.io.wrAddr.getWidth)
+          )
+          item.io.wrData.valid := False
+          item.io.wrData.payload := item.io.wrData.payload.getZero
+        }
+        //doLineWordRamWrite(
+        //  ramIdx=0,
+        //  busAddr=myArgBusAddr,
+        //  lineWord=myArgLineWord,
+        //  //byteEn=myArgByteEn,
+        //  setEn=myArgSetEn,
+        //)
+      }
     }
     is (State.RECV_LINE_FROM_HI_BUS) {
       lineAttrsRam.last.foreach(item => item.io.rdEn := False)
@@ -38130,7 +38332,8 @@ object LcvBusNonCoherentDataCacheWithSdramCtrl {
       mainCfg=LcvBusMainConfig(
         dataWidth=32,
         addrWidth=32,
-        allowBurst=false,
+        //allowBurst=false,
+        burstKind=LcvBusBurstKind.NoBurst,
         burstAlwaysMaxSize=false,
         srcWidth=2,
         haveByteEn=false,
@@ -38326,7 +38529,8 @@ object LcvBusCacheToVerilog extends App {
         mainCfg=LcvBusMainConfig(
           dataWidth=32,
           addrWidth=32,
-          allowBurst=false,
+          //allowBurst=false,
+          burstKind=LcvBusBurstKind.NoBurst,
           burstAlwaysMaxSize=false,
           srcWidth=1,
           haveByteEn=false,
@@ -38391,7 +38595,8 @@ object LcvBusCacheFormal_Dup_Asdf extends App {
       mainCfg=LcvBusMainConfig(
         dataWidth=32,
         addrWidth=32,
-        allowBurst=false,
+        //allowBurst=false,
+        burstKind=LcvBusBurstKind.NoBurst,
         burstAlwaysMaxSize=false,
         srcWidth=5,
         haveByteEn=false,

@@ -971,7 +971,8 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
   )
 
   require(
-    busCfg.allowBurst
+    //busCfg.allowBurst
+    busCfg.burstKind == LcvBusBurstKind.Linear
   )
   require(
     busCfg.dataWidth
@@ -1280,7 +1281,10 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     outp.byteSize := log2Up(busCfg.dataWidth / 8)
     outp.isWrite := False
 
-    if (busCfg.allowBurst) {
+    if (
+      //busCfg.allowBurst
+      busCfg.burstKind == LcvBusBurstKind.Linear
+    ) {
       outp.burstFirst := True
       outp.burstCnt := busCfg.maxBurstSizeMinus1
       outp.burstLast := True//False
@@ -1748,7 +1752,8 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlNonPal(
   )
 
   require(
-    busCfg.allowBurst
+    //busCfg.allowBurst
+    busCfg.burstKind == LcvBusBurstKind.Linear
   )
   require(
     busCfg.dataWidth
@@ -1910,7 +1915,10 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlNonPal(
     outp.byteSize := log2Up(busCfg.dataWidth / 8)
     outp.isWrite := False
 
-    if (busCfg.allowBurst) {
+    if (
+      //busCfg.allowBurst
+      busCfg.burstKind == LcvBusBurstKind.Linear
+    ) {
       outp.burstFirst := True
       outp.burstCnt := busCfg.maxBurstSizeMinus1
       outp.burstLast := True//False

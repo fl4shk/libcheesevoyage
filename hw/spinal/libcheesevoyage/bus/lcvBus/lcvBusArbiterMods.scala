@@ -41,7 +41,8 @@ case class LcvBusArbiterIo(
   val forceHost = 
   (
     //cfg.kind == LcvBusArbiterKind.Priority
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
   ) generate 
   (
     //in(Bool())
@@ -263,7 +264,8 @@ case class LcvBusArbiter(
   //  rSoftResetState := True
   //}
   val myAllowBurstNonPriorityArea = (
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
     && cfg.kind != LcvBusArbiterKind.Priority
   ) generate new Area {
     val rSavedForceHost = {
@@ -422,7 +424,8 @@ case class LcvBusArbiter(
       = newElement();
   }
   val myAllowBurstPriorityArea = (
-    cfg.busCfg.allowBurst
+    //cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.Linear
     && cfg.kind == LcvBusArbiterKind.Priority
   ) generate new Area {
     val rState = (
@@ -959,7 +962,8 @@ case class LcvBusArbiter(
   //}
 
   val myNoBurstsArea = (
-    !cfg.busCfg.allowBurst
+    //!cfg.busCfg.allowBurst
+    cfg.busCfg.burstKind == LcvBusBurstKind.NoBurst
     //&& cfg.kind != LcvBusArbiterKind.Priority
   ) generate new Area {
     //--------

@@ -228,7 +228,10 @@ private[libcheesevoyage] case class LcvBusDeviceRamTesterNonCoherent(
     temp.init(temp.getZero)
     temp
   }
-  if (busCfg.allowBurst) {
+  if (
+    //busCfg.allowBurst
+    busCfg.burstKind == LcvBusBurstKind.Linear
+  ) {
     rH2dPayload.mainBurstInfo := nextH2dMainBurstInfo
   }
   val myH2dSendFifo = (
@@ -843,7 +846,10 @@ private[libcheesevoyage] case class LcvBusDeviceRamTesterNonCoherent(
         ) {
           myD2hReady := True
 
-          if (!busCfg.allowBurst) {
+          if (
+            //!busCfg.allowBurst
+            busCfg.burstKind == LcvBusBurstKind.NoBurst
+          ) {
             rD2hBurstCnt := rD2hBurstCnt + 1
             when (!(rD2hBurstCnt + 1).orR) {
               rHadD2hFinish := True
@@ -950,7 +956,10 @@ private[libcheesevoyage] case class LcvBusDeviceRamTesterNonCoherent(
           //&& io.h2dBus.ready
           myH2dSendFifo.io.push.fire
         ) {
-          if (!busCfg.allowBurst) {
+          if (
+            //!busCfg.allowBurst
+            busCfg.burstKind == LcvBusBurstKind.NoBurst
+          ) {
             rH2dPayload.addr := rH2dPayload.burstAddr(
               rH2dBurstCnt + 1,
               incrBurstCnt=false,
@@ -1008,7 +1017,10 @@ private[libcheesevoyage] case class LcvBusDeviceRamTesterNonCoherent(
           //    Some(tempWrByteEn)
           //  }
           //)
-          if (!busCfg.allowBurst) {
+          if (
+            //!busCfg.allowBurst
+            busCfg.burstKind == LcvBusBurstKind.NoBurst
+          ) {
             //when (
             //  !(rBurstCnt + 1).orR
             //) {
@@ -1019,7 +1031,10 @@ private[libcheesevoyage] case class LcvBusDeviceRamTesterNonCoherent(
               rHadD2hFinish := True
             }
           }
-          if (!busCfg.allowBurst) {
+          if (
+            //!busCfg.allowBurst
+            busCfg.burstKind == LcvBusBurstKind.NoBurst
+          ) {
             when (!(rD2hBurstCnt + 1).orR) {
               rHadD2hFinish := True
             }
