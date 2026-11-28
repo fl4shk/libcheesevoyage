@@ -131,8 +131,10 @@ case class LcvBusCacheBusPairConfig(
   loBusCacheCfg.kind match {
     case LcvCacheKind.Shared => {
       require(
-        //mainCfg.allowBurst
-        mainCfg.burstKind == LcvBusBurstKind.Linear
+        ////mainCfg.allowBurst
+        //mainCfg.burstKind == LcvBusBurstKind.Circular
+        false,
+        "Not yet implemented!"
       )
     }
     case _ => {
@@ -156,8 +158,24 @@ case class LcvBusCacheBusPairConfig(
       mainCfg.mkCopyWithAllowingBurst(
         burstKind=(
           //LcvBusBurstKind.Linear
-          if (havePrefetch) (
-            LcvBusBurstKind.Circular
+          if (
+            havePrefetch
+          ) (
+            if (
+              loBusCacheCfg.kind == LcvCacheKind.I
+            ) (
+              LcvBusBurstKind.Circular
+            ) else {
+              require(
+                false,
+                (
+                  s"*TEMPORARY TODO NOTE* (for FL4SHK): "
+                  + s"Don't forget to implement the `io.hiBus` "
+                  + s"circular bursts of the prefetching data cache!"
+                )
+              )
+              LcvBusBurstKind.Circular
+            }
           ) else (
             LcvBusBurstKind.Linear
           )
