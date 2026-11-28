@@ -2987,6 +2987,7 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
       (1 << log2Up(myVideoCfg.someSize2d.x / palIdxBusRatio))
       * 2
     )
+
     val myLineBufMemCfg = WrPulseRdPipeRamConfig(
       modType=(
         Vec.fill(palIdxBusRatio)(
