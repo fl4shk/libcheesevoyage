@@ -475,7 +475,8 @@ case class LcvBusDeburster(
       rWrBurstCnt(2)(tempRange) := (
         loBusCfg.burstKind match {
           case LcvBusBurstKind.Linear => (
-            rWrBurstCnt(2)(tempRange).getZero
+            //rWrBurstCnt(2)(tempRange).getZero
+            U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d1")
           )
           case LcvBusBurstKind.Circular => {
             RegNext(
