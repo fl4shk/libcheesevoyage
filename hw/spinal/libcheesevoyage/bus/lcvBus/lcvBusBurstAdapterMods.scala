@@ -39,7 +39,10 @@ case class LcvBusDebursterIo(
   val hiBus = master(LcvBusIo(cfg=cfg.hiBusCfg))
 }
 
-case class LcvBusDeburster(
+//--------
+// BEGIN:
+// old, known-good design, but not as low latency as well as it should be!
+case class LcvBusDebursterSlowStart(
   cfg: LcvBusDebursterConfig
 ) extends Component {
   //--------
@@ -614,6 +617,617 @@ case class LcvBusDeburster(
     }
   }
 }
+// END:
+// old, known-good design, but not as low latency as well as it should be!
+//--------
+case class LcvBusDeburster(
+  cfg: LcvBusDebursterConfig
+) extends Component {
+  //--------
+  val io = LcvBusDebursterIo(cfg=cfg)
+  def loBusCfg = cfg.loBusCfg
+  def hiBusCfg = cfg.hiBusCfg
+  io.hiBus.h2dBus.addr.allowOverride
+  //--------
+  object State
+  extends SpinalEnum(defaultEncoding=binaryOneHot) {
+    val
+      IDLE_OR_NON_BURST,
+      START_BURST_WAIT_REMAINING_NON_BURST_D2H_RESPONSES,
+      //READ_BURST_WAIT_LO_H2D_FIRE,
+      READ_BURST_PIPE_1,
+      READ_BURST,
+      //WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE,
+      //WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE_POST,
+      //WRITE_BURST_WAIT_FIRST_HI_H2D_FIRE,
+      WRITE_BURST_PIPE_1,
+      WRITE_BURST
+      = newElement();
+  }
+  val rState = (
+    Reg(State())
+    init(State.IDLE_OR_NON_BURST)
+  )
+
+  def myBurstCntLim = 3//2//3
+
+  val rRdBurstDidFirst = (
+    Reg(Bool(), init=False)
+  )
+  val rRdBurstCnt = (
+    Vec.fill(myBurstCntLim)(
+      Reg(UInt((loBusCfg.burstCntWidth + 1) bits))
+      init(0x0)
+    )
+  )
+  val rWrBurstCnt = (
+    Vec.fill(myBurstCntLim)(
+      Reg(UInt((loBusCfg.burstCntWidth + 1) bits))
+      init(0x0)
+    )
+  )
+
+  def tempRange = (
+    //loBusCfg.burstCntWidth + 1 - 2 downto 0
+    rRdBurstCnt(2).high - 1 downto 0
+  )
+
+  io.loBus.h2dBus.ready := False
+  io.loBus.d2hBus.valid := False
+  io.loBus.d2hBus.payload := (
+    RegNext(io.loBus.d2hBus.payload, init=io.loBus.d2hBus.payload.getZero)
+  )
+  io.hiBus.d2hBus.ready := False
+  io.hiBus.h2dBus.valid := False
+  io.hiBus.h2dBus.payload := (
+    RegNext(io.hiBus.h2dBus.payload, init=io.hiBus.h2dBus.payload.getZero)
+  )
+
+  def myNonBurstH2dDataAssignmentFunc(
+    outp: LcvBusH2dPayload,
+    inp: LcvBusH2dPayload,
+  ): Unit = {
+    outp.mainNonBurstInfo := inp.mainNonBurstInfo
+  }
+  def myNonBurstD2hDataAssignmentFunc(
+    outp: LcvBusD2hPayload,
+    inp: LcvBusD2hPayload,
+  ): Unit = {
+    outp.mainNonBurstInfo := inp.mainNonBurstInfo
+    outp.mainBurstInfo := outp.mainBurstInfo.getZero
+  }
+
+  val rSavedRdLoH2dPayload = {
+    val temp = Reg(LcvBusH2dPayload(cfg=loBusCfg))
+    temp.init(temp.getZero)
+    temp
+  }
+  val rSavedWrLoH2dPayload = {
+    val temp = Reg(LcvBusH2dPayload(cfg=loBusCfg))
+    temp.init(temp.getZero)
+    temp
+  }
+
+  val rTxnCnt = (
+    Reg(UInt(log2Up(cfg.maxNumOutstandingTxns + 1) bits))
+    init(0x0)
+  )
+
+  def doConnect(
+  ): Unit = {
+    io.loBus.h2dBus.translateInto(io.hiBus.h2dBus)(
+      dataAssignment=myNonBurstH2dDataAssignmentFunc
+    )
+    io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      dataAssignment=myNonBurstD2hDataAssignmentFunc
+    )
+
+    // at this point, we can just check `io.hiBus.h2dBus.ready` to
+    // determine if an h2d bus request is being sent
+    // because we know that `io.host.h2dBus.valid === True`
+    // from the outer-`switch`.
+
+    // this math here gets rid of the `switch` statement and produces
+    // identical results to the `switch` statement.
+    // I am not sure this is actually that great of an option but it
+    // might be???
+    //rTxnCnt := (
+    //    rTxnCnt 
+    //    + U(
+    //      io.hiBus.h2dBus.ready
+    //    )
+    //    - U(
+    //      io.hiBus.d2hBus.fire
+    //    )
+    //  )
+
+    switch (
+      //io.hiBus.h2dBus.ready
+      io.hiBus.h2dBus.fire
+      ## io.hiBus.d2hBus.fire
+    ) {
+      is (
+        //B"10"
+        0x2
+      ) {
+        // dev.h2dBus.fire, !dev.d2hBus.fire
+        rTxnCnt := rTxnCnt + 1
+      }
+      is (
+        //B"01"
+        0x1
+      ) {
+        rTxnCnt := rTxnCnt - 1
+      }
+      default {
+      }
+    }
+  }
+
+  //val rSeenRdLoH2dFire = Reg(Bool(), init=False)
+  //val rSeenWrLoH2dFire = Reg(Bool(), init=False)
+
+  switch (rState) {
+    is (State.IDLE_OR_NON_BURST) {
+      when (
+        !io.loBus.h2dBus.valid
+        || !io.loBus.h2dBus.burstFirst
+      ) {
+        doConnect()
+      }
+
+      when (
+        io.loBus.h2dBus.valid
+        && io.loBus.h2dBus.burstFirst
+      ) {
+        rState := State.START_BURST_WAIT_REMAINING_NON_BURST_D2H_RESPONSES
+      }
+    }
+    is (State.START_BURST_WAIT_REMAINING_NON_BURST_D2H_RESPONSES) {
+      switch (
+        io.loBus.h2dBus.valid
+        ## io.loBus.h2dBus.burstFirst
+        ## io.loBus.h2dBus.isWrite
+        ## LcvOrR(rTxnCnt)//.orR
+      ) {
+        //is (M"10-") {
+        //  io.hiBus << io.loBus
+        //}
+        is (M"1100") {
+          // io.loBus.h2dBus.valid, burstFirst, !isWrite
+          rState := (
+            //State.READ_BURST_WAIT_LO_H2D_FIRE
+            State.READ_BURST_PIPE_1
+          )
+        }
+        is (M"1110") {
+          // io.loBus.h2dBus.valid, burstFirst, isWrite
+          rState := (
+            //State.WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE
+            State.WRITE_BURST_PIPE_1
+          )
+        }
+        is (M"---1") {
+          //io.loBus.d2hBus << io.hiBus.d2hBus
+
+          io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+            dataAssignment=myNonBurstD2hDataAssignmentFunc
+          )
+        }
+        default {
+          //io.hiBus << io.loBus
+          //doTranslateH2d()
+          //doTranslateD2h()
+        }
+      }
+      when (io.loBus.d2hBus.fire) {
+        rTxnCnt := rTxnCnt - 1
+      }
+    }
+    //is (State.READ_BURST_WAIT_LO_H2D_FIRE) {
+    //  io.loBus.h2dBus.ready := True
+    //  //rSavedRdLoH2dPayload := io.loBus.h2dBus.payload
+    //  when (io.loBus.h2dBus.valid) {
+    //    rState := State.READ_BURST_PIPE_1
+    //  }
+    //}
+    is (State.READ_BURST_PIPE_1) {
+      rSavedRdLoH2dPayload := (
+        io.loBus.h2dBus.payload
+        //RegNext(
+        //  io.loBus.h2dBus.payload,
+        //  init=io.loBus.h2dBus.payload.getZero
+        //)
+      )
+      rRdBurstCnt(0) := (
+        //RegNext(
+        //  io.loBus.h2dBus.burstCnt.resize(rRdBurstCnt(0).getWidth) - 1,
+        //  init=rRdBurstCnt(0).getZero
+        //)
+        //1
+        0
+      )
+      rRdBurstCnt(1) := (
+        io.loBus.h2dBus.burstCnt.resize(rRdBurstCnt(1).getWidth) - 1,
+      )
+
+      rRdBurstCnt(2)(tempRange) := (
+        loBusCfg.burstKind match {
+          case LcvBusBurstKind.Linear => (
+            rRdBurstCnt(2)(tempRange).getZero
+          )
+          case LcvBusBurstKind.Circular => {
+            io.loBus.h2dBus.addr(
+              io.loBus.h2dBus.addr.high downto loBusCfg.burstCntLshift
+            ).resize(
+              rRdBurstCnt(2)(tempRange).getWidth
+            ),
+          }
+          case _ => {
+            require(false)
+            rRdBurstCnt(2)(tempRange).getZero
+          }
+        }
+      )
+
+      rRdBurstDidFirst := False
+
+      //rState := State.READ_BURST
+
+      io.loBus.h2dBus.ready := True
+
+      //rSavedRdLoH2dPayload := io.loBus.h2dBus.payload
+      when (io.loBus.h2dBus.valid) {
+        rState := State.READ_BURST
+      }
+    }
+    is (State.READ_BURST) {
+      def rHiH2dBurstCnt = rRdBurstCnt(0)
+      def rHiD2hBurstCnt = rRdBurstCnt(1)
+
+      //--------
+      // BEGIN: H2D
+      when (!rHiH2dBurstCnt.msb) {
+        io.hiBus.h2dBus.valid := True
+        io.hiBus.h2dBus.mainNonBurstInfo := (
+          rSavedRdLoH2dPayload.mainNonBurstInfo
+        )
+        io.hiBus.h2dBus.addr := rSavedRdLoH2dPayload.burstAddr(
+          rRdBurstCnt(2)(tempRange),
+          incrBurstCnt=false,
+        )
+      }
+
+      when (
+        !rHiH2dBurstCnt.msb
+        && io.hiBus.h2dBus.fire
+      ) {
+        rHiH2dBurstCnt := rHiH2dBurstCnt + 1
+        rRdBurstCnt(2)(tempRange) := rRdBurstCnt(2)(tempRange) + 1
+      }
+      // END: H2D
+      //--------
+
+      // BEGIN: D2H
+      io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+        dataAssignment=(outp, inp) => {
+          outp.mainNonBurstInfo := inp.mainNonBurstInfo
+
+          //rRdBurstDidFirst := True
+          outp.burstLast := rHiD2hBurstCnt.msb
+          outp.burstFirst := (
+            !rHiD2hBurstCnt.msb && !rRdBurstDidFirst
+          )
+          outp.burstCnt := 0x0
+        }
+      )
+      //when (!rHiD2hBurstCnt.msb) {
+      //  io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+
+      //      //rRdBurstDidFirst := True
+      //      outp.burstLast := False
+      //      outp.burstFirst := !rRdBurstDidFirst
+      //      outp.burstCnt := 0x0
+      //    }
+      //  )
+      //} otherwise {
+      //  //when (io.loBus.d2hBus.fire) {
+      //  //  rState := State.IDLE_OR_NON_BURST
+      //  //}
+      //  io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      //      outp.burstLast := True
+      //      outp.burstFirst := False
+      //      outp.burstCnt := 0x0
+      //    }
+      //  )
+      //}
+
+      when (
+        !rHiD2hBurstCnt.msb
+        && io.hiBus.d2hBus.fire
+      ) {
+        rHiD2hBurstCnt := rHiD2hBurstCnt - 1
+        rRdBurstDidFirst := True
+      }
+
+      when (
+        rHiD2hBurstCnt.msb
+        && io.loBus.d2hBus.fire
+      ) {
+        rState := State.IDLE_OR_NON_BURST
+      }
+      // END: D2H
+      //--------
+      // BEGIN: Old code with less mux-flattening
+      //when (!rHiH2dBurstCnt.msb) {
+      //  when (io.hiBus.h2dBus.fire) {
+      //    rHiH2dBurstCnt := rHiH2dBurstCnt + 1
+      //    rRdBurstCnt(2)(tempRange) := rRdBurstCnt(2)(tempRange) + 1
+      //  }
+      //  io.hiBus.h2dBus.valid := True
+      //  io.hiBus.h2dBus.mainNonBurstInfo := (
+      //    rSavedRdLoH2dPayload.mainNonBurstInfo
+      //  )
+      //  io.hiBus.h2dBus.addr := rSavedRdLoH2dPayload.burstAddr(
+      //    //rHiH2dBurstCnt(rHiH2dBurstCnt.high - 1 downto 0),
+      //    //rHiH2dBurstCnt(rHiH2dBurstCnt.high - 1 downto 0),
+      //    rRdBurstCnt(2)(tempRange),
+      //    incrBurstCnt=false,
+      //  )
+      //  //io.loBus.h2dBus.translateInto(io.hiBus.h2dBus)(
+      //  //  dataAssignment=(outp, inp) => {
+      //  //    outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      //  //  }
+      //  //)
+      //}
+
+      //when (!rHiD2hBurstCnt.msb) {
+      //  //io.hiBus.d2hBus.ready := True
+      //  when (io.hiBus.d2hBus.fire) {
+      //    rHiD2hBurstCnt := rHiD2hBurstCnt - 1
+      //    rRdBurstDidFirst := True
+      //  }
+      //  io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+
+      //      //rRdBurstDidFirst := True
+      //      outp.burstLast := False
+      //      outp.burstFirst := !rRdBurstDidFirst
+      //      outp.burstCnt := 0x0
+      //    }
+      //  )
+      //} otherwise {
+      //  //myD2hWrBurstStm << io.hiBus.d2hBus
+      //  when (io.loBus.d2hBus.fire) {
+      //    rState := State.IDLE_OR_NON_BURST
+      //  }
+      //  io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      //      outp.burstLast := True
+      //      outp.burstFirst := False
+      //      outp.burstCnt := 0x0
+      //    }
+      //  )
+      //}
+      // END: Old code with less mux-flattening
+      //--------
+    }
+    //is (State.WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE) {
+    //  io.loBus.h2dBus.ready := True
+    //  when (io.loBus.h2dBus.valid) {
+    //    rState := State.WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE_POST
+    //  }
+    //}
+    //is (State.WRITE_BURST_WAIT_FIRST_LO_H2D_FIRE_POST) {
+    //  rSavedWrLoH2dPayload := (
+    //    RegNext(
+    //      io.loBus.h2dBus.payload,
+    //      init=io.loBus.h2dBus.payload.getZero
+    //    )
+    //  )
+    //  //rWrBurstCnt.foreach(item => {
+    //  //  item := RegNext(
+    //  //    io.loBus.h2dBus.burstCnt.resize(item.getWidth) - 1,
+    //  //    init=item.getZero
+    //  //  )
+    //  //  //0x0
+    //  //})
+    //  rWrBurstCnt(0) := (
+    //    //RegNext(
+    //    //  io.loBus.h2dBus.burstCnt.resize(rWrBurstCnt(0).getWidth) - 1,
+    //    //  init=rWrBurstCnt(0).getZero
+    //    //)
+    //    1
+    //    //2
+    //  )
+    //  rWrBurstCnt(1) := RegNext(
+    //    io.loBus.h2dBus.burstCnt.resize(rWrBurstCnt(1).getWidth) - 1,
+    //    init=rWrBurstCnt(1).getZero
+    //  )
+    //  rWrBurstCnt(2)(tempRange) := (
+    //    loBusCfg.burstKind match {
+    //      case LcvBusBurstKind.Linear => (
+    //        //rWrBurstCnt(2)(tempRange).getZero
+    //        U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d1")
+    //      )
+    //      case LcvBusBurstKind.Circular => {
+    //        RegNext(
+    //          io.loBus.h2dBus.addr(
+    //            io.loBus.h2dBus.addr.high downto loBusCfg.burstCntLshift
+    //          ).resize(rWrBurstCnt(2)(tempRange).getWidth),
+    //          init=rWrBurstCnt(2)(tempRange).getZero
+    //        )
+    //      }
+    //      case _ => {
+    //        require(false)
+    //        rWrBurstCnt(2)(tempRange).getZero
+    //      }
+    //    }
+    //  )
+    //  //rWrBurstCnt(2) := 0
+    //  rState := State.WRITE_BURST_WAIT_FIRST_HI_H2D_FIRE
+    //}
+    //is (State.WRITE_BURST_WAIT_FIRST_HI_H2D_FIRE) {
+    //  io.hiBus.h2dBus.valid := True
+    //  io.hiBus.h2dBus.mainNonBurstInfo := (
+    //    rSavedWrLoH2dPayload.mainNonBurstInfo 
+    //  )
+    //  def rHiH2dBurstCnt = rWrBurstCnt(0)
+    //  io.hiBus.h2dBus.addr := rSavedWrLoH2dPayload.burstAddr(
+    //    //rHiH2dBurstCnt(rHiH2dBurstCnt.high - 1 downto 0).getZero,
+    //    rWrBurstCnt(2)(tempRange),
+    //    incrBurstCnt=false,
+    //  )
+    //  when (io.hiBus.h2dBus.ready) {
+    //    rState := State.WRITE_BURST
+    //  }
+    //}
+    is (State.WRITE_BURST_PIPE_1) {
+      rSavedWrLoH2dPayload := io.loBus.h2dBus.payload
+
+      rWrBurstCnt(0) := 1
+      rWrBurstCnt(1) := (
+        io.loBus.h2dBus.burstCnt.resize(rWrBurstCnt(1).getWidth) - 1
+      )
+      rWrBurstCnt(2)(tempRange) := (
+        loBusCfg.burstKind match {
+          case LcvBusBurstKind.Linear => (
+            //rWrBurstCnt(2)(tempRange).getZero
+            U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d1")
+          )
+          case LcvBusBurstKind.Circular => {
+            RegNext(
+              io.loBus.h2dBus.addr(
+                io.loBus.h2dBus.addr.high downto loBusCfg.burstCntLshift
+              ).resize(rWrBurstCnt(2)(tempRange).getWidth),
+              init=rWrBurstCnt(2)(tempRange).getZero
+            )
+          }
+          case _ => {
+            require(false)
+            rWrBurstCnt(2)(tempRange).getZero
+          }
+        }
+      )
+
+      //io.loBus.h2dBus.ready := True
+
+      //when (io.loBus.h2dBus.valid) {
+      //  rState := State.WRITE_BURST
+      //}
+      rState := State.WRITE_BURST
+    }
+    is (State.WRITE_BURST) {
+      def rHiH2dBurstCnt = rWrBurstCnt(0)
+      def rHiD2hBurstCnt = rWrBurstCnt(1)
+      //def rHiD2hRevBurstCnt = rWrBurstCnt(2)
+
+      when (
+        !rHiH2dBurstCnt.msb
+        && io.hiBus.h2dBus.fire
+      ) {
+        rHiH2dBurstCnt := rHiH2dBurstCnt + 1
+        rWrBurstCnt(2)(tempRange) := rWrBurstCnt(2)(tempRange) + 1
+      }
+
+      when (
+        !rHiH2dBurstCnt.msb
+      ) {
+        io.loBus.h2dBus.translateInto(io.hiBus.h2dBus)(
+          dataAssignment=(outp, inp) => {
+            outp.mainNonBurstInfo := inp.mainNonBurstInfo
+            outp.addr := rSavedWrLoH2dPayload.burstAddr(
+              //rHiH2dBurstCnt(rHiH2dBurstCnt.high - 1 downto 0),
+              rWrBurstCnt(2)(tempRange),
+              incrBurstCnt=false,
+            )
+          }
+        )
+      }
+
+      when (!rHiD2hBurstCnt.msb) {
+        io.hiBus.d2hBus.ready := True
+        //when (io.hiBus.d2hBus.fire) {
+        //  rHiD2hBurstCnt := rHiD2hBurstCnt - 1
+        //}
+      } otherwise {
+        ////myD2hWrBurstStm << io.hiBus.d2hBus
+        //when (io.loBus.d2hBus.fire) {
+        //  rState := State.IDLE_OR_NON_BURST
+        //}
+        io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+          dataAssignment=(outp, inp) => {
+            outp.mainNonBurstInfo := inp.mainNonBurstInfo
+            outp.burstLast := True
+            outp.burstFirst := False
+            outp.burstCnt := 0x0
+          }
+        )
+      }
+
+      when (
+        !rHiD2hBurstCnt.msb
+        && io.hiBus.d2hBus.fire
+      ) {
+        rHiD2hBurstCnt := rHiD2hBurstCnt - 1
+      }
+
+      when (
+        rHiD2hBurstCnt.msb
+        && io.loBus.d2hBus.fire
+      ) {
+        rState := State.IDLE_OR_NON_BURST
+      }
+      //--------
+      // BEGIN: Old code with less mux-flattening
+      //when (!rHiH2dBurstCnt.msb) {
+      //  when (io.hiBus.h2dBus.fire) {
+      //    rHiH2dBurstCnt := rHiH2dBurstCnt + 1
+      //    rWrBurstCnt(2)(tempRange) := rWrBurstCnt(2)(tempRange) + 1
+      //  }
+      //  io.loBus.h2dBus.translateInto(io.hiBus.h2dBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      //      outp.addr := rSavedWrLoH2dPayload.burstAddr(
+      //        //rHiH2dBurstCnt(rHiH2dBurstCnt.high - 1 downto 0),
+      //        rWrBurstCnt(2)(tempRange),
+      //        incrBurstCnt=false,
+      //      )
+      //    }
+      //  )
+      //}
+
+      //when (!rHiD2hBurstCnt.msb) {
+      //  io.hiBus.d2hBus.ready := True
+      //  when (io.hiBus.d2hBus.fire) {
+      //    rHiD2hBurstCnt := rHiD2hBurstCnt - 1
+      //  }
+      //} otherwise {
+      //  //myD2hWrBurstStm << io.hiBus.d2hBus
+      //  when (io.loBus.d2hBus.fire) {
+      //    rState := State.IDLE_OR_NON_BURST
+      //  }
+      //  io.hiBus.d2hBus.translateInto(io.loBus.d2hBus)(
+      //    dataAssignment=(outp, inp) => {
+      //      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      //      outp.burstLast := True
+      //      outp.burstFirst := False
+      //      outp.burstCnt := 0x0
+      //    }
+      //  )
+      //}
+      // END: Old code with less mux-flattening
+      //--------
+    }
+  }
+}
+//--------
 
 //case class LcvBusBurstAdapterConfig(
 //  hostBusCfg: LcvBusConfig,
