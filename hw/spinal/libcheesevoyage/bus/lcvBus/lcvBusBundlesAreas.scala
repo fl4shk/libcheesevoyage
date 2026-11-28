@@ -178,6 +178,7 @@ case class LcvBusMainConfig(
 
   val burstCntMaxNumBytes = 64
   val burstCntWidth = log2Up(burstCntMaxNumBytes / (dataWidth / 8))
+  val burstCntLshift = log2Up(dataWidth / 8)
   if (
     //!allowBurst
     burstKind == LcvBusBurstKind.NoBurst
@@ -355,6 +356,7 @@ case class LcvBusConfig(
   def burstKind = mainCfg.burstKind
   def burstCntMaxNumBytes = mainCfg.burstCntMaxNumBytes
   def burstCntWidth = mainCfg.burstCntWidth
+  def burstCntLshift = mainCfg.burstCntLshift
   def maxBurstSizeMinus1 = (
     (1 << burstCntWidth) - 1
   )
