@@ -936,10 +936,19 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
   cfg: LcvBusFramebufferConfig
 ) extends Component {
   def busCfg = cfg.busCfg
+  val myTempBusDataWidth = (
+    if (busCfg.dataWidth > 32) (
+      32
+    ) else (
+      busCfg.dataWidth
+    )
+  )
 
   def rgbCfg = cfg.rgbCfg
   def rgbUpWidth = 1 << log2Up(Rgb(c=rgbCfg).asBits.getWidth)
-  def rgbBusRatio = (busCfg.dataWidth / rgbUpWidth).toInt
+  def rgbBusRatio = (
+    myTempBusDataWidth / rgbUpWidth
+  ).toInt
 
   require(
     rgbBusRatio == 1
@@ -953,7 +962,7 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     cfg.optPalIdxWidth.get
     //1 << log2Up(Rgb(c=rgbCfg).asBits.getWidth)
   )
-  def palIdxBusRatio = (busCfg.dataWidth / palIdxUpWidth).toInt
+  def palIdxBusRatio = (myTempBusDataWidth / palIdxUpWidth).toInt
   def myBusBurstSizeMaxMult = cfg.myBusBurstSizeMax * palIdxBusRatio
 
   val myVideoCfg = LcvVideoDblLineBufWithCalcPosConfig(
@@ -975,7 +984,7 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     busCfg.burstKind == LcvBusBurstKind.Linear
   )
   require(
-    busCfg.dataWidth
+    myTempBusDataWidth
     >= palIdxUpWidth
     //== rgbUpWidth
   )
@@ -1007,7 +1016,7 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
   val palIdxPop = (
     Stream(
       UInt(
-        //cfg.busCfg.dataWidth bits
+        //cfg.myTempBusDataWidth bits
         //cfg.optPalIdxPopWidth bits
         palIdxUpWidth bits
       )
@@ -1273,12 +1282,12 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     outp.addr := (
       Cat(
         rFbAddrCnt(rFbAddrCnt.high downto 0),
-        U(s"${log2Up(busCfg.dataWidth / 8)}'d0")
+        U(s"${log2Up(myTempBusDataWidth / 8)}'d0")
       ).asUInt.resize(outp.addr.getWidth)
     )
     outp.src := 0x0
     outp.data := 0x0
-    outp.byteSize := log2Up(busCfg.dataWidth / 8)
+    outp.byteSize := log2Up(myTempBusDataWidth / 8)
     outp.isWrite := False
 
     if (
@@ -1297,7 +1306,7 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
 
   //--------
   val myPushStm = (
-    Stream(UInt(busCfg.dataWidth bits))
+    Stream(UInt(myTempBusDataWidth bits))
   )
   val myD2hStm = Vec.fill(2)(
     cloneOf(io.hiBus.d2hBus)
