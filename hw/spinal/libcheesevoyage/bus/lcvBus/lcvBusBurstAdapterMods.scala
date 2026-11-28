@@ -19,7 +19,7 @@ case class LcvBusDebursterConfig(
   require(
     //loBusCfg.mainCfg.allowBurst
     loBusCfg.mainCfg.burstKind == LcvBusBurstKind.Linear
-    //|| loBusCfg.mainCfg.burstKind == LcvBusBurstKind.Circular
+    || loBusCfg.mainCfg.burstKind == LcvBusBurstKind.Circular
   )
 
   //val loBusCfg = LcvBusConfig(
