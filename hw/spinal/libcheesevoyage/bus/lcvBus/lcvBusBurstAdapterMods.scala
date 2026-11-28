@@ -1091,7 +1091,7 @@ case class LcvBusDeburster(
     is (State.WRITE_BURST_PIPE_1) {
       rSavedWrLoH2dPayload := io.loBus.h2dBus.payload
 
-      rWrBurstCnt(0) := 1
+      rWrBurstCnt(0) := 0//1
       rWrBurstCnt(1) := (
         io.loBus.h2dBus.burstCnt.resize(rWrBurstCnt(1).getWidth) - 1
       )
@@ -1099,7 +1099,8 @@ case class LcvBusDeburster(
         loBusCfg.burstKind match {
           case LcvBusBurstKind.Linear => (
             //rWrBurstCnt(2)(tempRange).getZero
-            U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d1")
+            //U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d1")
+            U(s"${rWrBurstCnt(2)(tempRange).getWidth}'d0")
           )
           case LcvBusBurstKind.Circular => {
             RegNext(
