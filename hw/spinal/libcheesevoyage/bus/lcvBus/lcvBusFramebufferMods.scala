@@ -962,7 +962,9 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     cfg.optPalIdxWidth.get
     //1 << log2Up(Rgb(c=rgbCfg).asBits.getWidth)
   )
-  def palIdxBusRatio = (myTempBusDataWidth / palIdxUpWidth).toInt
+  def palIdxBusRatio = (
+    (busCfg.dataWidth / palIdxUpWidth).toInt
+  )
   def myBusBurstSizeMaxMult = cfg.myBusBurstSizeMax * palIdxBusRatio
 
   val myVideoCfg = LcvVideoDblLineBufWithCalcPosConfig(
@@ -984,7 +986,8 @@ private[libcheesevoyage] case class LcvBusFramebufferCtrlPal(
     busCfg.burstKind == LcvBusBurstKind.Linear
   )
   require(
-    myTempBusDataWidth
+    //myTempBusDataWidth
+    busCfg.dataWidth
     >= palIdxUpWidth
     //== rgbUpWidth
   )
