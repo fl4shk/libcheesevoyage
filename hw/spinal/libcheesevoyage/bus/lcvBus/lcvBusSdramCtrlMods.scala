@@ -98,10 +98,11 @@ case class altddio_out(
 
 case class LcvBusSdramCtrlConfig(
   clkRate: HertzNumber,
+  busBurstKind: LcvBusBurstKind,
   shortDqmToA12A11: Boolean, // for MiSTer's SDRAM board
   //burstLen: Int=2, // 32-bit
   useAltddioOut: Boolean=true,
-  srcWidth: Int=2,
+  busSrcWidth: Int=2,
   //busCfgAllowBurst: Boolean=false,
   //includeIoInitStm: Boolean=true,  // for MiSTer's framework
 ) {
@@ -116,34 +117,24 @@ case class LcvBusSdramCtrlConfig(
   def colWidth = 10
 
   def idleCntMax: Int = 5
+  //--------
+  // old `busCfg`
   val busCfg = LcvBusConfig(
     mainCfg=LcvBusMainConfig(
-      dataWidth=32,
+      dataWidth=(
+        32
+      ),
       addrWidth=(
         //27
         32
       ),
-      //burstSizeWidth=(
-      //  1
-      //),
-      //burstCntWidth=(
-      //  log2Up(((16 / 8) * burstLen /*64*/) / 4)
-      //    // the div by 4 is because of 32-bit `dataWidth`
-      //  //0
-      //  //1
-      //  //None
-      //  //Some(log2Up(64))
-      //),
-      //alwaysDoBurst=(
-      //  //true
-      //  false
-      //),
       //allowBurst=(
       //  true
       //  //busCfgAllowBurst
       //),
       burstKind=(
-        LcvBusBurstKind.Linear
+        //LcvBusBurstKind.Linear
+        busBurstKind
       ),
       burstAlwaysMaxSize=(
         true
@@ -152,7 +143,8 @@ case class LcvBusSdramCtrlConfig(
         //1
         //None
         //1
-        srcWidth
+        //srcWidth
+        busSrcWidth
       ),
       haveByteEn=true,
       keepByteSize=false,
@@ -161,16 +153,50 @@ case class LcvBusSdramCtrlConfig(
     //  numCpus=1
     //)
   )
+  //--------
+  //val busCfg = LcvBusConfig(
+  //  mainCfg=LcvBusMainConfig(
+  //    dataWidth=(
+  //      64
+  //    ),
+  //    addrWidth=(
+  //      //27
+  //      32
+  //    ),
+  //    //allowBurst=(
+  //    //  true
+  //    //  //busCfgAllowBurst
+  //    //),
+  //    burstKind=(
+  //      //LcvBusBurstKind.Linear
+  //      busBurstKind
+  //    ),
+  //    burstAlwaysMaxSize=(
+  //      busBurstKind match {
+  //        case LcvBusBurstKind.NoBurst => (
+  //          false
+  //        )
+  //        case _ => (
+  //          true
+  //        )
+  //      }
+  //    ),
+  //    srcWidth=busSrcWidth,
+  //    haveByteEn=true,
+  //    keepByteSize=false,
+  //  ),
+  //)
+  //--------
   def addrWidth: Int = (
     //busCfg
     //27
     busCfg.mainCfg.addrWidth
   )
-  def wordWidth: Int = (
-    //16
-    //32
-    busCfg.dataWidth
-  )
+  //def wordWidth: Int = (
+  //  //16
+  //  //32
+  //  busCfg.dataWidth
+  //)
   val altddioOutCfg: AltddioOutConfig = AltddioOutConfig() 
   //--------
 
@@ -569,6 +595,7 @@ case class LcvBusSdramIo(
 //  val data = UInt(16 bits)
 //  val active = Bool()  
 //}
+
 case class LcvBusSdramCtrlIo(
   cfg: LcvBusSdramCtrlConfig,
 ) extends Bundle {
@@ -581,6 +608,58 @@ case class LcvBusSdramCtrlIo(
   val bus = slave(LcvBusIo(cfg=cfg.busCfg))
   val sdram = LcvBusSdramIo(cfg=cfg)
 }
+
+//private[libcheesevoyage] case class LcvBusSdramCtrlImpl(
+//  cfg: LcvBusSdramCtrlConfig
+//) extends Component {
+//  val io = LcvBusSdramCtrlIo(cfg=cfg)
+//}
+//
+//case class LcvBusSdramCtrl(
+//  cfg: LcvBusSdramCtrlConfig
+//) extends Component {
+//  val io = LcvBusSdramCtrlIo(cfg=cfg)
+//  val myImpl = LcvBusSdramCtrlImpl(cfg=cfg)
+//
+//  val myDeburster = (
+//    //cfg.busCfg.allowBurst
+//    cfg.busCfg.burstKind != LcvBusBurstKind.NoBurst
+//  ) generate (LcvBusDeburster(cfg=LcvBusDebursterConfig(
+//    loBusCfg=cfg.busCfg
+//  )))
+//
+//  if (
+//    //cfg.busCfg.allowBurst
+//    cfg.busCfg.burstKind != LcvBusBurstKind.NoBurst
+//  ) {
+//    io.bus <> myDeburster.io.loBus
+//    //myDeburster.io.hiBus <> myImpl.io.bus
+//    myDeburster.io.hiBus.h2dBus.translateInto(
+//      myImpl.io.bus.h2dBus
+//    )(
+//      dataAssignment=(
+//        outp, inp
+//      ) => {
+//        outp.mainNonBurstInfo := inp.mainNonBurstInfo
+//        //outp.mainBurstInfo := outp.mainBurstInfo.getZero
+//      }
+//    )
+//    myImpl.io.bus.d2hBus.translateInto(
+//      myDeburster.io.hiBus.d2hBus
+//    )(
+//      dataAssignment=(
+//        outp, inp
+//      ) => {
+//        outp.mainNonBurstInfo := inp.mainNonBurstInfo
+//      }
+//    )
+//  } else {
+//    io.bus <> myImpl.io.bus
+//  }
+//}
+
+//--------
+// old design!
 case class LcvBusSdramCtrl(
   cfg: LcvBusSdramCtrlConfig,
 ) extends Component {
@@ -2168,6 +2247,7 @@ case class LcvBusSdramCtrl(
   }
   //--------
 }
+//--------
 //private[libcheesevoyage] case class LcvBusSdramCtrlDisallowBusBursts(
 //  cfg: LcvBusSdramCtrlConfig
 //) extends Component {
@@ -2473,6 +2553,7 @@ case class MisterSdram128ForSim(
 //}
 case class LcvSdramCtrlSimDut(
   clkRate: HertzNumber,
+  busBurstKind: LcvBusBurstKind,
   shortDqmToA12A11: Boolean,
   useAltddioOut: Boolean,
 ) extends Component {
@@ -2480,6 +2561,7 @@ case class LcvSdramCtrlSimDut(
   //val io = LcvSdramCtrlSimDutIo(clkRate=clkRate)
   val cfg = LcvBusSdramCtrlConfig(
     clkRate=clkRate,
+    busBurstKind=busBurstKind,
     shortDqmToA12A11=shortDqmToA12A11,
     useAltddioOut=useAltddioOut,
   )
@@ -2526,8 +2608,10 @@ case class LcvSdramCtrlSimDut(
   )
   //--------
 }
+
 case class LcvSdramSimDut(
   clkRate: HertzNumber,
+  busBurstKind: LcvBusBurstKind,
   shortDqmToA12A11: Boolean,
 ) extends Component {
   //--------
@@ -2536,6 +2620,7 @@ case class LcvSdramSimDut(
   //--------
   val mySdramCtrlSimDut = LcvSdramCtrlSimDut(
     clkRate=clkRate,
+    busBurstKind=busBurstKind,
     shortDqmToA12A11=shortDqmToA12A11,
     useAltddioOut=false,
   )
@@ -2577,6 +2662,7 @@ object LcvSdramSim extends App {
     .compile(
       LcvSdramSimDut(
         clkRate=clkRate,
+        busBurstKind=LcvBusBurstKind.Linear,
         shortDqmToA12A11=false,
       )
     )
@@ -2607,6 +2693,7 @@ object LcvBusSdramCtrlToVerilog extends App {
     val top = LcvBusSdramCtrl(
       cfg=LcvBusSdramCtrlConfig(
         clkRate=(100.0 MHz),
+        busBurstKind=LcvBusBurstKind.Linear,
         shortDqmToA12A11=false,
       )
     )

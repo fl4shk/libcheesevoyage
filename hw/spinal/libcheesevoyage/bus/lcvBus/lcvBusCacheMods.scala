@@ -38485,82 +38485,82 @@ case class LcvBusNonCoherentDataCacheWithSdramCtrl(
   //--------
 }
 
-case class LcvBusNonCoherentDataCacheSimDut(
-  clkRate: HertzNumber,
-  shortDqmToA12A11: Boolean,
-  haveSdram: Boolean,
-) extends Component {
-  //--------
-  //val io = new Bundle {
-  //}
-  //--------
-  val myHaveSdramArea = (
-    haveSdram
-  ) generate (new Area {
-    val myCacheAndTester = LcvBusNonCoherentDataCacheWithSdramCtrl(
-      sdramCtrlCfg=LcvBusSdramCtrlConfig(
-        clkRate=clkRate,
-        shortDqmToA12A11=shortDqmToA12A11,
-        useAltddioOut=false,
-      )
-    )
-    val mySdram = as4c32m16sb()
-    //mySdram.io.DQ <> mySdramCtrl.io.sdram.dq
-    //mySdram.io.A := mySdramCtrl.io.sdram.a
-    //mySdram.io.DQML := mySdramCtrl.io.sdram.dqml
-    //mySdram.io.DQMH := mySdramCtrl.io.sdram.dqmh
-    //mySdram.io.BA := mySdramCtrl.io.sdram.ba
-    //mySdram.io.nCS := mySdramCtrl.io.sdram.nCs
-    //mySdram.io.nWE := mySdramCtrl.io.sdram.nWe
-    //mySdram.io.nRAS := mySdramCtrl.io.sdram.nRas
-    //mySdram.io.nCAS := mySdramCtrl.io.sdram.nCas
-    //mySdram.io.CLK := mySdramCtrl.io.sdram.clk
-    //mySdram.io.CKE := mySdramCtrl.io.sdram.cke
-    mySdram.io.DQ <> myCacheAndTester.io.sdram.dq
-    mySdram.io.A := myCacheAndTester.io.sdram.a
-    mySdram.io.DQML := myCacheAndTester.io.sdram.dqml
-    mySdram.io.DQMH := myCacheAndTester.io.sdram.dqmh
-    mySdram.io.BA := myCacheAndTester.io.sdram.ba
-    mySdram.io.nCS := myCacheAndTester.io.sdram.nCs
-    mySdram.io.nWE := myCacheAndTester.io.sdram.nWe
-    mySdram.io.nRAS := myCacheAndTester.io.sdram.nRas
-    mySdram.io.nCAS := myCacheAndTester.io.sdram.nCas
-    mySdram.io.CLK := myCacheAndTester.io.sdram.clk
-    mySdram.io.CKE := myCacheAndTester.io.sdram.cke
-    //--------
-  })
-}
-
-object LcvBusNonCoherentDataCacheSim extends App {
-  def clkRate = 100.0 MHz
-  val simSpinalConfig = SpinalConfig(
-    defaultClockDomainFrequency=FixedFrequency(clkRate)
-  )
-  SimConfig
-    .withConfig(config=simSpinalConfig)
-    .withFstWave
-    .compile(
-      //LcvSdramSimDut(clkRate=clkRate)
-      LcvBusNonCoherentDataCacheSimDut(
-        clkRate=clkRate,
-        shortDqmToA12A11=false,
-        haveSdram=(
-          true
-          //false
-        ),
-      )
-    )
-    .doSim { dut =>
-      dut.clockDomain.forkStimulus(period=10)
-      def simNumClks = (
-        200000
-      )
-      for (idx <- 0 until simNumClks) {
-        dut.clockDomain.waitRisingEdge()
-      }
-      simSuccess()
-    }
-}
+//case class LcvBusNonCoherentDataCacheSimDut(
+//  clkRate: HertzNumber,
+//  shortDqmToA12A11: Boolean,
+//  haveSdram: Boolean,
+//) extends Component {
+//  //--------
+//  //val io = new Bundle {
+//  //}
+//  //--------
+//  val myHaveSdramArea = (
+//    haveSdram
+//  ) generate (new Area {
+//    val myCacheAndTester = LcvBusNonCoherentDataCacheWithSdramCtrl(
+//      sdramCtrlCfg=LcvBusSdramCtrlConfig(
+//        clkRate=clkRate,
+//        shortDqmToA12A11=shortDqmToA12A11,
+//        useAltddioOut=false,
+//      )
+//    )
+//    val mySdram = as4c32m16sb()
+//    //mySdram.io.DQ <> mySdramCtrl.io.sdram.dq
+//    //mySdram.io.A := mySdramCtrl.io.sdram.a
+//    //mySdram.io.DQML := mySdramCtrl.io.sdram.dqml
+//    //mySdram.io.DQMH := mySdramCtrl.io.sdram.dqmh
+//    //mySdram.io.BA := mySdramCtrl.io.sdram.ba
+//    //mySdram.io.nCS := mySdramCtrl.io.sdram.nCs
+//    //mySdram.io.nWE := mySdramCtrl.io.sdram.nWe
+//    //mySdram.io.nRAS := mySdramCtrl.io.sdram.nRas
+//    //mySdram.io.nCAS := mySdramCtrl.io.sdram.nCas
+//    //mySdram.io.CLK := mySdramCtrl.io.sdram.clk
+//    //mySdram.io.CKE := mySdramCtrl.io.sdram.cke
+//    mySdram.io.DQ <> myCacheAndTester.io.sdram.dq
+//    mySdram.io.A := myCacheAndTester.io.sdram.a
+//    mySdram.io.DQML := myCacheAndTester.io.sdram.dqml
+//    mySdram.io.DQMH := myCacheAndTester.io.sdram.dqmh
+//    mySdram.io.BA := myCacheAndTester.io.sdram.ba
+//    mySdram.io.nCS := myCacheAndTester.io.sdram.nCs
+//    mySdram.io.nWE := myCacheAndTester.io.sdram.nWe
+//    mySdram.io.nRAS := myCacheAndTester.io.sdram.nRas
+//    mySdram.io.nCAS := myCacheAndTester.io.sdram.nCas
+//    mySdram.io.CLK := myCacheAndTester.io.sdram.clk
+//    mySdram.io.CKE := myCacheAndTester.io.sdram.cke
+//    //--------
+//  })
+//}
+//
+//object LcvBusNonCoherentDataCacheSim extends App {
+//  def clkRate = 100.0 MHz
+//  val simSpinalConfig = SpinalConfig(
+//    defaultClockDomainFrequency=FixedFrequency(clkRate)
+//  )
+//  SimConfig
+//    .withConfig(config=simSpinalConfig)
+//    .withFstWave
+//    .compile(
+//      //LcvSdramSimDut(clkRate=clkRate)
+//      LcvBusNonCoherentDataCacheSimDut(
+//        clkRate=clkRate,
+//        shortDqmToA12A11=false,
+//        haveSdram=(
+//          true
+//          //false
+//        ),
+//      )
+//    )
+//    .doSim { dut =>
+//      dut.clockDomain.forkStimulus(period=10)
+//      def simNumClks = (
+//        200000
+//      )
+//      for (idx <- 0 until simNumClks) {
+//        dut.clockDomain.waitRisingEdge()
+//      }
+//      simSuccess()
+//    }
+//}
 
 object LcvBusCacheSpinalConfig {
   def spinal = SpinalConfig(
