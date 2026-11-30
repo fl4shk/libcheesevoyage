@@ -12594,7 +12594,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
         ) {
           for (ramIdx <- 0 until numWays) {
             is (
-              (1 << numWays)
+              (1 << rSavedRamIdx.getWidth)
               | ramIdx
             ) {
               doLineAttrsRamWrite(
@@ -12626,7 +12626,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
         ) {
           for (ramIdx <- 0 until numWays) {
             is (
-              (1 << numWays)
+              (1 << rSavedRamIdx.getWidth)
               | ramIdx
             ) {
               for (wordIdx <- 0 until lineSizeWords) {
