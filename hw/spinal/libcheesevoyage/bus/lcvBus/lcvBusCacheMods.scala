@@ -10282,10 +10282,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchNonWide(
       depthWords
     ),
     optIncludeWrByteEn=false,
-    optFwd=(
-      //true
-      false
-    ),
+    optFwd=true,
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(
       //depthLines
@@ -10305,7 +10302,10 @@ case class LcvBusInstrCacheWithTaggedPrefetchNonWide(
     wordType=LcvBusCacheLineAttrs(cfg=loBusCfg),
     depth=depthLines,
     optIncludeWrByteEn=false,
-    optFwd=false,
+    optFwd=(
+      //false
+      true
+    ),
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(depthLines)(BigInt(0))),
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
@@ -13192,10 +13192,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     ),
     depth=depthLines,
     optIncludeWrByteEn=false,
-    optFwd=(
-      //true
-      false
-    ),
+    optFwd=true,
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(depthLines)(
       BigInt(0)
@@ -13212,7 +13209,10 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     wordType=LcvBusCacheLineAttrs(cfg=loBusCfg),
     depth=depthLines,
     optIncludeWrByteEn=false,
-    optFwd=false,
+    optFwd=(
+      //false
+      true
+    ),
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(depthLines)(BigInt(0))),
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
