@@ -10282,7 +10282,10 @@ case class LcvBusInstrCacheWithTaggedPrefetchNonWide(
       depthWords
     ),
     optIncludeWrByteEn=false,
-    optFwd=true,
+    optFwd=(
+      //true
+      false
+    ),
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(
       //depthLines
@@ -13189,7 +13192,10 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     ),
     depth=depthLines,
     optIncludeWrByteEn=false,
-    optFwd=true,
+    optFwd=(
+      //true
+      false
+    ),
     optWrHistLength=cfg.myRamOptWrHistLength,
     initBigInt=Some(Array.fill(depthLines)(
       BigInt(0)
