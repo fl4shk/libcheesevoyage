@@ -12002,7 +12002,8 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
             //}
             is (
               //M"00"
-              M"0"
+              //M"0"
+              False
             ) {
               mySelLoH2dPopStm.ready := False
               myFifoThingDoStall := True
