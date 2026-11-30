@@ -12582,36 +12582,52 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
       //  rSavedLoH2dPayload.isWrite
       //)
 
-      //def myArgBusAddr = rSavedLoH2dPayload.addr
-      //def myArgWrLineAttrs = wrLineAttrs
-      //def myArgSetEn = true
+      def myArgBusAddr = rSavedLoH2dPayload.addr
+      def myArgWrLineAttrs = wrLineAttrs
+      def myArgSetEn = true
 
-      //if (myCondHaveLineBitPlruRam) {
-      //  switch (rSavedRamIdx) {
-      //    for (ramIdx <- 0 until numWays) {
-      //      is (ramIdx) {
-      //        doLineAttrsRamWrite(
-      //          ramIdx=ramIdx,
-      //          busAddr=myArgBusAddr,
-      //          lineAttrs=myArgWrLineAttrs,
-      //          setEn=myArgSetEn,
-      //        )
-      //      }
-      //    }
-      //  }
-      //} else {
-      //  doLineAttrsRamWrite(
-      //    ramIdx=0,
-      //    busAddr=myArgBusAddr,
-      //    lineAttrs=myArgWrLineAttrs,
-      //    setEn=myArgSetEn,
-      //  )
-      //}
+      if (myCondHaveLineBitPlruRam) {
+        switch (
+          rPrefetchInfo.fire
+          ## rSavedRamIdx
+        ) {
+          for (ramIdx <- 0 until numWays) {
+            is (
+              (1 << numWays)
+              | ramIdx
+            ) {
+              doLineAttrsRamWrite(
+                ramIdx=ramIdx,
+                busAddr=myArgBusAddr,
+                lineAttrs=myArgWrLineAttrs,
+                setEn=myArgSetEn,
+              )
+            }
+          }
+        }
+      } else {
+        when (
+          rPrefetchInfo.fire
+        ) {
+          doLineAttrsRamWrite(
+            ramIdx=0,
+            busAddr=myArgBusAddr,
+            lineAttrs=myArgWrLineAttrs,
+            setEn=myArgSetEn,
+          )
+        }
+      }
       //--------
       if (myCondHaveLineBitPlruRam) {
-        switch (rSavedRamIdx) {
+        switch (
+          rPrefetchInfo.fire
+          ## rSavedRamIdx
+        ) {
           for (ramIdx <- 0 until numWays) {
-            is (ramIdx) {
+            is (
+              (1 << numWays)
+              | ramIdx
+            ) {
               for (wordIdx <- 0 until lineSizeWords) {
                 val item = lineWordRam(ramIdx)(wordIdx)
 
@@ -12640,29 +12656,31 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
           }
         }
       } else {
-        for (wordIdx <- 0 until lineSizeWords) {
-          val item = lineWordRam.head(wordIdx)
+        when (rPrefetchInfo.fire) {
+          for (wordIdx <- 0 until lineSizeWords) {
+            val item = lineWordRam.head(wordIdx)
 
-          item.io.wrEn := True
-          item.io.wrAddr := (
-            (
-              busAddr(
-                busAddr.high
-                downto myLineWordRamSingleWordAddrRshift
+            item.io.wrEn := True
+            item.io.wrAddr := (
+              (
+                busAddr(
+                  busAddr.high
+                  downto myLineWordRamSingleWordAddrRshift
+                )
               )
+              .resize(item.io.wrAddr.getWidth)
             )
-            .resize(item.io.wrAddr.getWidth)
-          )
-          item.io.wrData.valid := False
-          item.io.wrData.payload := item.io.wrData.payload.getZero
+            item.io.wrData.valid := False
+            item.io.wrData.payload := item.io.wrData.payload.getZero
+          }
+          //doLineWordRamWrite(
+          //  ramIdx=0,
+          //  busAddr=myArgBusAddr,
+          //  lineWord=myArgLineWord,
+          //  //byteEn=myArgByteEn,
+          //  setEn=myArgSetEn,
+          //)
         }
-        //doLineWordRamWrite(
-        //  ramIdx=0,
-        //  busAddr=myArgBusAddr,
-        //  lineWord=myArgLineWord,
-        //  //byteEn=myArgByteEn,
-        //  setEn=myArgSetEn,
-        //)
       }
       //--------
     }
@@ -12830,6 +12848,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
     //  }
     //  rState := State.RECV_LINE_FROM_HI_BUS_POST_5
     //}
+
     is (State.RECV_LINE_FROM_HI_BUS_POST_7) {
       def myArgBusAddr = rSavedLoH2dPayload.addr
       def myArgWrLineAttrs = wrLineAttrs
@@ -12864,6 +12883,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchWide(
         State.RECV_LINE_FROM_HI_BUS_POST_1
       )
     }
+
     //is (State.RECV_LINE_FROM_HI_BUS_POST_6) {
     //  lineWordRam.foreach(_.foreach(item => item.io.rdEn := False))
     //  lineAttrsRam.last.foreach(item => item.io.rdEn := False)
