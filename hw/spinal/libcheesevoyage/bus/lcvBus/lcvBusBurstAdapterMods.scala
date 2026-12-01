@@ -10,6 +10,75 @@ import spinal.lib.misc.pipeline._
 
 import libcheesevoyage.math._
 
+
+case class LcvBusDuplNonBurstWriteViaBurstConfig(
+  loBusCfg: LcvBusConfig,
+  hiBusBurstKind: LcvBusBurstKind=LcvBusBurstKind.Linear
+) {
+  require(
+    hiBusBurstKind != LcvBusBurstKind.NoBurst
+  )
+  require(
+    hiBusBurstKind == LcvBusBurstKind.Linear,
+    "Not yet implemented"
+  )
+  val hiBusCfg = LcvBusConfig(
+    mainCfg=loBusCfg.mainCfg.mkCopyWithAllowingBurst(hiBusBurstKind),
+    cacheCfg=loBusCfg.cacheCfg,
+  )
+}
+
+case class LcvBusDuplNonBurstWriteViaBurstIo(
+  cfg: LcvBusDuplNonBurstWriteViaBurstConfig
+) extends Bundle {
+  //val loBus = slave(LcvBusIo(cfg=cfg.loBusCfg))
+  //val hiBus = master(LcvBusIo(cfg=cfg.hiBusCfg))
+
+  val loH2dBus = slave(Stream(LcvBusH2dPayload(cfg=cfg.loBusCfg)))
+  val hiH2dBus = master(Stream(LcvBusH2dPayload(cfg=cfg.hiBusCfg)))
+}
+
+case class LcvBusDuplNonBurstWriteViaBurst(
+  cfg: LcvBusDuplNonBurstWriteViaBurstConfig
+) extends Component {
+  //--------
+  val io = LcvBusDuplNonBurstWriteViaBurstIo(cfg=cfg)
+  //--------
+  val rBurstCnt = (
+    Reg(UInt(cfg.hiBusCfg.burstCntWidth bits))
+    init(0x0)
+  )
+
+  io.loH2dBus.repeat(
+    times=(1 << cfg.hiBusCfg.burstCntWidth)
+  )._1.translateInto(io.hiH2dBus)(
+    dataAssignment=(outp, inp) => {
+      outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      outp.byteEn.allowOverride
+      outp.burstCnt := cfg.hiBusCfg.maxBurstSizeMinus1
+      outp.burstFirst := !LcvOrR(rBurstCnt)
+      outp.burstLast := LcvAndR(rBurstCnt)
+
+      when (
+        rBurstCnt
+        === cfg.hiBusCfg.addrToBurstCnt(inp.addr)
+      ) {
+        outp.byteEn := inp.byteEn
+      } otherwise {
+        outp.byteEn := 0x0
+      }
+    }
+  )
+  when (io.hiH2dBus.fire) {
+    rBurstCnt := rBurstCnt + 1
+  }
+  //--------
+  //object State
+  //extends SpinalEnum(defaultEncoding=binaryOneHot) {
+  //}
+  //--------
+}
+
 case class LcvBusDebursterConfig(
   //mainCfg: LcvBusMainConfig,
   //cacheCfg: Option[LcvBusCacheConfig],
