@@ -11062,7 +11062,7 @@ case class LcvBusInstrCacheWithTaggedPrefetchNonWide(
         }
         perLineWordValidRam(ramIdx).io.wrAddr := (
           busAddr(busAddr.high downto myLineWordRamFullLineAddrRshift)
-          .resize(item.io.wrAddr.getWidth)
+          .resize(perLineWordValidRam(ramIdx).io.wrAddr.getWidth)
         )
         perLineWordValidRam(ramIdx).io.wrData := (
           perLineWordValidVec
