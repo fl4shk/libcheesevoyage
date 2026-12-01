@@ -1405,9 +1405,9 @@ case class LcvBusDoStallH2dReptThing(
 case class LcvBusCacheDbgInfoMain(
   cfg: LcvBusCacheBusPairConfig,
 ) extends Bundle {
-  require(
-    cfg.dbg
-  )
+  //require(
+  //  cfg.dbg
+  //)
 
   //val valid = Bool()
   //def fire = valid
@@ -1423,9 +1423,9 @@ case class LcvBusCacheDbgInfoMain(
 case class LcvBusCacheDbgInfo(
   cfg: LcvBusCacheBusPairConfig,
 ) extends Bundle {
-  require(
-    cfg.dbg
-  )
+  //require(
+  //  cfg.dbg
+  //)
   val hit = Vec.fill(2)(
     LcvBusCacheDbgInfoMain(cfg=cfg)
   )
