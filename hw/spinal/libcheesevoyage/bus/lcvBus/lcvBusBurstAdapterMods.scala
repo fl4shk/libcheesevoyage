@@ -54,6 +54,11 @@ case class LcvBusDuplNonBurstWriteViaBurst(
   )._1.translateInto(io.hiH2dBus)(
     dataAssignment=(outp, inp) => {
       outp.mainNonBurstInfo := inp.mainNonBurstInfo
+      outp.addr.allowOverride
+      outp.addr := inp.burstAddr(
+        someBurstCnt=rBurstCnt,
+        incrBurstCnt=false,
+      )
       outp.byteEn.allowOverride
       outp.burstCnt := cfg.hiBusCfg.maxBurstSizeMinus1
       outp.burstFirst := !LcvOrR(rBurstCnt)
