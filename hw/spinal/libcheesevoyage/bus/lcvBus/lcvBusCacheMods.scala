@@ -10558,6 +10558,10 @@ case class LcvBusInstrCacheWithTaggedPrefetchNonWide(
       )
 
       lineWordRam(idx).io.wrEn := False
+
+      perLineWordValidRam(idx).io.wrEn := False
+      perLineWordValidRam(idx).io.wrAddr := 0x0
+      perLineWordValidRam(idx).io.wrData.foreach(_ := False)
     //}
     rdLineAttrs.head(idx) := lineAttrsRam.head(idx).io.rdData
     rdLineAttrs.last(idx) := lineAttrsRam.last(idx).io.rdData
