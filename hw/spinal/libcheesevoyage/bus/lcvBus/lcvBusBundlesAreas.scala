@@ -261,6 +261,28 @@ case class LcvBusCacheConfig(
   )
   def myLineAttrsRamAddrRshift = log2Up(lineSizeBytes)
 
+  def convBusAddrToWordWithinLineIdx(
+    someBusAddr: UInt
+  ): UInt = {
+    someBusAddr(
+      someBusAddr.high downto myLineWordRamSingleWordAddrRshift
+    ).resize(log2Up(lineSizeWords))
+  }
+  def convBusAddrToWordIdx(
+    someBusAddr: UInt
+  ): UInt = {
+    someBusAddr(
+      someBusAddr.high downto myLineWordRamSingleWordAddrRshift
+    ).resize(log2Up(depthWords))
+  }
+  def convBusAddrToLineIdx(
+    someBusAddr: UInt
+  ): UInt = {
+    someBusAddr(
+      someBusAddr.high downto myLineWordRamFullLineAddrRshift
+    ).resize(log2Up(depthLines))
+  }
+
   private[libcheesevoyage] def doRequires() {
     //require(numCpus >= 1)
 
