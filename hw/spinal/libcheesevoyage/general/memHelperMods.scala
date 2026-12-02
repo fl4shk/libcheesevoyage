@@ -39,17 +39,31 @@ private[libcheesevoyage] case class RamTdpPipeImplConfig(
   )
 }
 
-private[libcheesevoyage] object RamTdpPipeImplConfig {
+object RamTdpPipeImplConfig {
   def calcElemBytesPerWord(
     elem: Data,
+    opt9BitBytes: Boolean,
   ): Int = {
+    val byteWidth = (
+      if (!opt9BitBytes) (8) else (9)
+    )
     return (
       (
-        ceil(elem.asBits.getWidth.toDouble / 8.toDouble).toLong //* 8
+        ceil(
+          elem.getBitsWidth.toDouble / byteWidth.toDouble
+        ).toLong //* byteWidth
       ).toInt
     )
   }
 }
+
+//sealed trait RamTdpPipeFwdKind
+//object RamTdpPipeFwdKind {
+//  case object NoFwd extends RamTdpPipeFwdKind
+//  case object SamePortOnly extends RamTdpPipeFwdKind
+//  case object OppositePortOnly extends RamTdpPipeFwdKind
+//  case object EitherPort extends RamTdpPipeFwdKind
+//}
 
 case class RamTdpPipeConfig[
   WordT <: Data
@@ -60,6 +74,7 @@ case class RamTdpPipeConfig[
   opt9BitBytes: Boolean=false,
   //optWrHistLength: Int=1,
   //initBigInt: Option[Seq[BigInt]]=None,
+  //optFwdKind: RamTdpPipeFwdKind=RamTdpPipeFwdKind.NoFwd,
   initToZero: Boolean=false,
   arrRamStyleAltera: String="no_rw_check, M10K",
   arrRamStyleXilinx: String="block",
@@ -68,7 +83,10 @@ case class RamTdpPipeConfig[
   val implCfg = (
     RamTdpPipeImplConfig(
       bytesPerWord=(
-        RamTdpPipeImplConfig.calcElemBytesPerWord(wordType())
+        RamTdpPipeImplConfig.calcElemBytesPerWord(
+          elem=wordType(),
+          opt9BitBytes=opt9BitBytes,
+        )
       ),
       depth=depth,
       optIncludeWrByteEn=optIncludeWrByteEn,
@@ -190,7 +208,7 @@ private[libcheesevoyage] case class RamTdpPipeImpl(
       memArr.zipWithIndex.foreach{
         case(mem, memIdx) => {
           val myDataRange = (
-            ((memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth)
+            (memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth
           )
           mem.write(
             address=item.addr,
@@ -274,18 +292,33 @@ case class RamTdpPipe[
     impl.io.vec(vecIdx).addr := io.vec(vecIdx).addr
 
     impl.io.vec(vecIdx).rdEn := io.vec(vecIdx).rdEn
-    io.vec(vecIdx).rdData.assignFromBits(
-      impl.io.vec(vecIdx).rdData
-    )
 
     impl.io.vec(vecIdx).wrEn := io.vec(vecIdx).wrEn
 
     if (cfg.optIncludeWrByteEn) {
       impl.io.vec(vecIdx).wrByteEn := io.vec(vecIdx).wrByteEn
     }
+    io.vec(vecIdx).rdData.assignFromBits(
+      impl.io.vec(vecIdx).rdData
+    )
 
     impl.io.vec(vecIdx).wrData := io.vec(vecIdx).wrData.asBits
   }
+
+  //val myNoFwdArea = (
+  //  cfg.optFwdKind == RamTdpPipeFwdKind.NoFwd
+  //) generate new Area {
+  //  for (vecIdx <- 0 until io.vec.size) {
+  //    io.vec(vecIdx).rdData.assignFromBits(
+  //      impl.io.vec(vecIdx).rdData
+  //    )
+  //  }
+  //}
+
+  //val myOppositePortOnlyFwdArea = (
+  //  cfg.optFwdKind == RamTdpPipeFwdKind.OppositePortOnly
+  //) generate new Area {
+  //}
 }
 
 object RamTdpPipeImplTestSpinalConfig {
@@ -802,6 +835,831 @@ case class RamSdpPipe[
 //  //--------
 //}
 
+sealed trait RamTrueDualPortFwdKind
+object RamTrueDualPortFwdKind {
+  case object NoFwd extends RamTrueDualPortFwdKind
+  case object SamePortOnly extends RamTrueDualPortFwdKind
+  case object OppositePortOnly extends RamTrueDualPortFwdKind
+  case class EitherPort(
+    duplWriteHigherPrio: (Boolean, Boolean) = (false, true),
+  ) extends RamTrueDualPortFwdKind {
+  }
+}
+
+private[libcheesevoyage] case class RamTrueDualPortImplConfig(
+  bytesPerWord: Int,
+  depth: Int,
+  optIncludeWrByteEn: Boolean=false,
+  opt9BitBytes: Boolean=false,
+  //optWrHistLength: Int=1,
+  //initBigInt: Option[Seq[BigInt]]=None,
+  optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  initToZero: Boolean=false,
+  arrRamStyleAltera: String="no_rw_check, M10K",
+  arrRamStyleXilinx: String="block",
+  arrRwAddrCollisionXilinx: String="",
+) {
+  require(
+    bytesPerWord >= 1
+  )
+  require(
+    depth >= 1
+  )
+  val byteWidth = (
+    if (!opt9BitBytes) (8) else (9)
+  )
+  val wordWidth = (
+    byteWidth * bytesPerWord
+  )
+}
+
+object RamTrueDualPortImplConfig {
+  def calcElemBytesPerWord(
+    elem: Data,
+    opt9BitBytes: Boolean,
+  ): Int = {
+    RamTdpPipeImplConfig.calcElemBytesPerWord(
+      elem=elem,
+      opt9BitBytes=opt9BitBytes
+    )
+  }
+}
+
+case class RamTrueDualPortIoElem[
+  WordT <: Data
+](
+  wordType: HardType[WordT],
+  implCfg: RamTrueDualPortImplConfig,
+  isImpl: Boolean,
+) extends Bundle {
+  val wrEn = in(Bool())
+  val addr = in(UInt(log2Up(implCfg.depth) bits))
+
+  val wrByteEn = (
+    implCfg.optIncludeWrByteEn
+  ) generate (
+    in(Bits(implCfg.bytesPerWord bits))
+  )
+  val wrData = in(wordType())
+
+  val rdEn = (
+    !isImpl
+  ) generate (
+    in(Bool())
+  )
+  val rdData = out(wordType())
+}
+
+case class RamTrueDualPortImplIo[
+  WordT <: Data,
+](
+  //cfg: RamTrueDualPortConfig[WordT],
+  wordType: HardType[WordT],
+  implCfg: RamTrueDualPortImplConfig,
+) extends Bundle {
+  //val a = RamTrueDualPortIoElem(cfg=cfg)
+  //val b = RamTrueDualPortIoElem(cfg=cfg)
+  val vec = Vec.fill(2)(
+    RamTrueDualPortIoElem(
+      wordType=wordType(),
+      implCfg=implCfg,
+      isImpl=true,
+    )
+  )
+}
+
+private[libcheesevoyage] case class RamTrueDualPortImpl(
+  cfg: RamTrueDualPortImplConfig
+) extends Component {
+  val io = RamTrueDualPortImplIo(
+    wordType=Bits(cfg.wordWidth bits),
+    implCfg=cfg
+  )
+
+  //def wordType = cfg.wordType
+  def byteWidth = cfg.byteWidth
+  def bytesPerWord = cfg.bytesPerWord
+  def wordWidth = cfg.wordWidth
+  def depth = cfg.depth
+  def optIncludeWrByteEn = cfg.optIncludeWrByteEn
+
+  //def init = cfg.init
+  //def initBigInt = cfg.initBigInt
+  def arrRamStyleAltera = cfg.arrRamStyleAltera
+  def arrRamStyleXilinx = cfg.arrRamStyleXilinx
+  def arrRwAddrCollisionXilinx = cfg.arrRwAddrCollisionXilinx
+
+  val memArr = Array.fill(bytesPerWord)({
+    val temp = Mem(
+      wordType=Bits(byteWidth bits),
+      wordCount=depth,
+    )
+      .addAttribute("ramstyle", arrRamStyleAltera)
+      .addAttribute("ram_style", arrRamStyleXilinx)
+      .addAttribute("rw_addr_collision", arrRwAddrCollisionXilinx)
+
+    if (cfg.initToZero) {
+      temp.initBigInt({
+        val myArr = new ArrayBuffer[BigInt]()
+        for (idx <- 0 until depth) {
+          myArr += BigInt(0)
+        }
+        myArr
+      })
+    }
+    temp
+  })
+
+  val myPortAreaArr = io.vec.zipWithIndex.map{
+    case (item, vecIdx) => {
+      new ClockingArea(
+        clockDomain=ClockDomain.current
+      ) {
+        if (vecIdx == 0) {
+          setName("myPortAArea")
+        } else if (vecIdx == 1) {
+          setName("myPortBArea")
+        } else {
+          require(false)
+        }
+
+        val myDataOutFromRd = (
+          Vec.fill(bytesPerWord)(
+            Bits(byteWidth bits)
+          )
+        )
+
+        //item.rdData.setAsReg() init(item.rdData.getZero)
+        //item.rdData.assignFromBits(
+        //  myDataOutFromRd
+        //)
+        //item.rdData := RegNext(item.rdData)
+
+        memArr.zipWithIndex.foreach{
+          case(mem, memIdx) => {
+            val myDataRange = (
+              (memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth
+            )
+            mem.write(
+              address=item.addr,
+              data=item.wrData(myDataRange),
+              enable=(
+                if (optIncludeWrByteEn) (
+                  item.wrEn && item.wrByteEn(memIdx)
+                ) else (
+                  item.wrEn
+                )
+              ),
+            )
+            myDataOutFromRd(memIdx) := (
+              mem.readSync(
+                address=item.addr,
+                //enable=(
+                //  //item.rdEn
+                //  !item.wrEn
+                //),
+              ).asBits
+            )
+
+            //when (
+            //  RegNext(
+            //    item.rdEn,
+            //    init=False
+            //  )
+            //) {
+            //  item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+            //}
+            item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+          }
+        }
+      }
+    }
+  }
+}
+
+object RamTrueDualPortImplTestSpinalConfig {
+  def spinal = SpinalConfig(
+    targetDirectory="hw/gen",
+    defaultConfigForClockDomains=ClockDomainConfig(
+      resetActiveLevel=HIGH,
+      resetKind=BOOT,
+    )
+  )
+}
+
+object RamTrueDualPortImplTestToVerilog extends App {
+  RamTrueDualPortImplTestSpinalConfig.spinal.generateVerilog{
+    val top = RamTrueDualPortImpl(
+      cfg=RamTrueDualPortImplConfig(
+        bytesPerWord=2,
+        depth=1024,
+        optIncludeWrByteEn=true,
+        opt9BitBytes=false,
+        //optWrHistLength=1,
+        arrRamStyleAltera="no_rw_check, M10K",
+        arrRamStyleXilinx="block",
+        arrRwAddrCollisionXilinx="",
+      )
+    )
+    //val top = LcvBusNonCoherentDataCacheWithSdramCtrl(
+    //  sdramCtrlCfg=LcvBusSdramCtrlConfig(
+    //    clkRate=100.0 MHz,
+    //    shortDqmToA12A11=true,
+    //  )
+    //)
+    top
+  }
+}
+
+case class RamTrueDualPortConfig[
+  WordT <: Data
+](
+  wordType: HardType[WordT],
+  depth: Int,
+  optIncludeWrByteEn: Boolean=false,
+  opt9BitBytes: Boolean=false,
+  optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  initToZero: Boolean=false,
+  arrRamStyleAltera: String="no_rw_check, M10K",
+  arrRamStyleXilinx: String="block",
+  arrRwAddrCollisionXilinx: String="",
+) {
+  val implCfg = (
+    RamTrueDualPortImplConfig(
+      bytesPerWord=(
+        RamTrueDualPortImplConfig.calcElemBytesPerWord(
+          elem=wordType(),
+          opt9BitBytes=opt9BitBytes,
+        )
+      ),
+      depth=depth,
+      optIncludeWrByteEn=optIncludeWrByteEn,
+      opt9BitBytes=opt9BitBytes,
+      initToZero=initToZero,
+      arrRamStyleAltera=arrRamStyleAltera,
+      arrRamStyleXilinx=arrRamStyleXilinx,
+      arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+    )
+  )
+}
+
+case class RamTrueDualPortIo[
+  WordT <: Data
+](
+  cfg: RamTrueDualPortConfig[WordT],
+) extends Bundle {
+  val vec = Vec.fill(2)(
+    RamTrueDualPortIoElem(
+      wordType=cfg.wordType(),
+      implCfg=cfg.implCfg,
+      isImpl=false,
+    )
+  )
+}
+case class RamTrueDualPort[
+  WordT <: Data
+](
+  cfg: RamTrueDualPortConfig[WordT],
+) extends Component {
+  val io = RamTrueDualPortIo(cfg=cfg)
+  val impl = RamTrueDualPortImpl(
+    cfg=cfg.implCfg
+  )
+
+  for (vecIdx <- 0 until io.vec.size) {
+    impl.io.vec(vecIdx).addr := io.vec(vecIdx).addr
+
+    //impl.io.vec(vecIdx).rdEn := io.vec(vecIdx).rdEn
+
+    impl.io.vec(vecIdx).wrEn := io.vec(vecIdx).wrEn
+
+    if (cfg.optIncludeWrByteEn) {
+      impl.io.vec(vecIdx).wrByteEn := io.vec(vecIdx).wrByteEn
+    }
+
+    //io.vec(vecIdx).rdData.assignFromBits(
+    //  impl.io.vec(vecIdx).rdData
+    //)
+
+    impl.io.vec(vecIdx).wrData := io.vec(vecIdx).wrData.asBits
+  }
+
+  val myNoFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.NoFwd
+  ) generate new Area {
+    for (vecIdx <- 0 until io.vec.size) {
+      def myItemRdEn = io.vec(vecIdx).rdEn
+
+      def myItemRdData = io.vec(vecIdx).rdData
+      def myImplRdData = impl.io.vec(vecIdx).rdData
+
+      //myItemRdData.assignFromBits(myImplRdData)
+
+      //myItemRdData := RegNext(
+      //  myItemRdData,
+      //  //init=myItemRdData.getZero
+      //)
+
+      //when (
+      //  RegNext(
+      //    myItemRdEn,
+      //    init=False
+      //  )
+      //) {
+      //  myItemRdData.assignFromBits(myImplRdData)
+      //}
+      switch (
+        RegNext(
+          myItemRdEn,
+          init=False
+        )
+      ) {
+        is (True) {
+          myItemRdData.assignFromBits(myImplRdData)
+        }
+        //is (False)
+        default {
+          myItemRdData := RegNext(
+            myItemRdData,
+            //init=myItemRdData.getZero
+          )
+        }
+      }
+    }
+  }
+  val mySamePortOnlyFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.SamePortOnly
+  ) generate new Area {
+    for (vecIdx <- 0 until io.vec.size) {
+      def myItemRdEn = io.vec(vecIdx).rdEn
+      def myItemRdData = io.vec(vecIdx).rdData
+
+      def myItemAddr = io.vec(vecIdx).addr
+      def myItemWrEn = io.vec(vecIdx).wrEn
+      def myItemWrData = io.vec(vecIdx).wrData
+      def myItemWrByteEn = io.vec(vecIdx).wrByteEn
+
+      def myImplRdData = impl.io.vec(vecIdx).rdData
+
+      //myItemRdData := RegNext(
+      //  myItemRdData,
+      //  //init=myItemRdData.getZero
+      //)
+
+      if (myItemWrByteEn == null) {
+        switch (
+          RegNext(
+            myItemRdEn,
+            init=False
+          )
+          ## (
+            RegNext(
+              (
+                myItemWrEn
+                && myItemAddr === myItemAddr
+              ),
+              init=False
+            )
+          )
+        ) {
+          is (M"10") {
+            myItemRdData.assignFromBits(myImplRdData)
+          }
+          is (M"11") {
+            myItemRdData := RegNext(myItemWrData)
+          }
+          default {
+            myItemRdData := RegNext(myItemRdData)
+          }
+        }
+      } else {
+        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+
+        myItemRdData.assignFromBits(
+          myTempRdData.asUInt.resize(
+            myItemRdData.asBits.getWidth
+          ).asBits
+        )
+        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+          val myDataRange = (
+            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+            downto byteIdx * cfg.implCfg.byteWidth
+          )
+          switch (
+            RegNext(
+              myItemRdEn,
+              init=False
+            )
+            ## (
+              RegNext(
+                (
+                  myItemWrEn
+                  && myItemWrByteEn(byteIdx)
+                  && myItemAddr === myItemAddr
+                ),
+                init=False
+              )
+            )
+          ) {
+            is (M"10") {
+              myTempRdData(myDataRange).assignFromBits(
+                myImplRdData(myDataRange)
+              )
+            }
+            is (M"11") {
+              myTempRdData(myDataRange) := (
+                RegNext(myItemWrData.asBits(myDataRange))
+              )
+            }
+            default {
+              myTempRdData(myDataRange) := (
+                RegNext(myTempRdData(myDataRange))
+              )
+            }
+          }
+        }
+      }
+
+      //when (
+      //  RegNext(
+      //    myItemRdEn,
+      //    init=False
+      //  )
+      //) {
+      //  myItemRdData.assignFromBits(myImplRdData)
+      //}
+    }
+  }
+
+  val myOppositePortOnlyFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.OppositePortOnly
+  ) generate new Area {
+    for (vecIdx <- 0 until io.vec.size) {
+      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
+
+      def myItemRdEn = io.vec(vecIdx).rdEn
+      //def myOtherRdEn = io.vec(myOtherVecIdx).rdEn
+
+      def myItemRdData = io.vec(vecIdx).rdData
+
+      def myItemAddr = io.vec(vecIdx).addr
+      def myOtherAddr = io.vec(myOtherVecIdx).addr
+      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
+      def myOtherWrData = io.vec(myOtherVecIdx).wrData
+      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
+
+      def myImplRdData = impl.io.vec(vecIdx).rdData
+
+      if (myOtherWrByteEn == null) {
+        switch (
+          RegNext(
+            myItemRdEn,
+            init=False
+          )
+          ## (
+            myOtherWrEn
+            && (
+              RegNext(
+                myItemAddr,
+                init=myItemAddr.getZero
+              )
+              === myOtherAddr
+            )
+          )
+          ## (
+            RegNext(
+              (
+                myOtherWrEn
+                && myItemAddr === myOtherAddr
+              ),
+              init=False
+            )
+          )
+        ) {
+          is (M"100") {
+            myItemRdData.assignFromBits(myImplRdData)
+          }
+          is (M"11-") {
+            myItemRdData := myOtherWrData
+          }
+          is (M"101") {
+            myItemRdData := RegNext(myOtherWrData)
+          }
+          default {
+            myItemRdData := RegNext(myItemRdData)
+          }
+        }
+      } else {
+        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+
+        myItemRdData.assignFromBits(
+          myTempRdData.asUInt.resize(
+            myItemRdData.asBits.getWidth
+          ).asBits
+        )
+        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+          val myDataRange = (
+            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+            downto byteIdx * cfg.implCfg.byteWidth
+          )
+          switch (
+            RegNext(
+              myItemRdEn,
+              init=False
+            )
+            ## (
+              myOtherWrEn
+              && myOtherWrByteEn(byteIdx)
+              && (
+                RegNext(
+                  myItemAddr,
+                  init=myItemAddr.getZero
+                )
+                === myOtherAddr
+              )
+            )
+            ## (
+              RegNext(
+                (
+                  myOtherWrEn
+                  && myOtherWrByteEn(byteIdx)
+                  && myItemAddr === myOtherAddr
+                ),
+                init=False
+              )
+            )
+          ) {
+            is (M"100") {
+              myTempRdData(myDataRange).assignFromBits(
+                myImplRdData(myDataRange)
+              )
+            }
+            is (M"11-") {
+              myTempRdData(myDataRange) := (
+                myOtherWrData.asBits(myDataRange)
+              )
+            }
+            is (M"101") {
+              myTempRdData(myDataRange) := (
+                RegNext(myOtherWrData.asBits(myDataRange))
+              )
+            }
+            default {
+              myTempRdData(myDataRange) := (
+                RegNext(myTempRdData(myDataRange))
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def mkEitherPortFwdArea(
+    duplWriteHigherPrio: (Boolean, Boolean)
+  ) = new Area {
+    for (vecIdx <- 0 until io.vec.size) {
+      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
+
+      def myHiPrioVecIdx = (
+        if (vecIdx == 0) (
+          if (!duplWriteHigherPrio._1) (
+            0
+          ) else (
+            1
+          )
+        ) else ( // if (vecIdx == 1)
+          if (!duplWriteHigherPrio._2) (
+            0
+          ) else (
+            1
+          )
+        )
+      )
+
+      def myLoPrioVecIdx = (
+        (myHiPrioVecIdx + 1) % io.vec.size
+      )
+
+      def myItemRdEn = io.vec(vecIdx).rdEn
+      def myItemRdData = io.vec(vecIdx).rdData
+      def myItemAddr = io.vec(vecIdx).addr
+
+      def myOtherAddr = io.vec(myOtherVecIdx).addr
+      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
+      def myOtherWrData = io.vec(myOtherVecIdx).wrData
+      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
+
+      def myHiPrioAddr = io.vec(myHiPrioVecIdx).addr
+      def myHiPrioWrEn = io.vec(myHiPrioVecIdx).wrEn
+      def myHiPrioWrData = io.vec(myHiPrioVecIdx).wrData
+      def myHiPrioWrByteEn = io.vec(myHiPrioVecIdx).wrByteEn
+
+      def myLoPrioAddr = io.vec(myLoPrioVecIdx).addr
+      def myLoPrioWrEn = io.vec(myLoPrioVecIdx).wrEn
+      def myLoPrioWrData = io.vec(myLoPrioVecIdx).wrData
+      def myLoPrioWrByteEn = io.vec(myLoPrioVecIdx).wrByteEn
+
+      def myImplRdData = impl.io.vec(vecIdx).rdData
+
+      if (myOtherWrByteEn == null) {
+        switch (
+          RegNext(
+            myItemRdEn,
+            init=False
+          )
+          ## (
+            myOtherWrEn
+            && (
+              RegNext(
+                myItemAddr,
+                init=myItemAddr.getZero
+              )
+              === myOtherAddr
+            )
+          )
+          ## (
+            RegNext(
+              (
+                myHiPrioWrEn
+                && myItemAddr === myHiPrioAddr
+              ),
+              init=False
+            )
+          )
+          ## (
+            RegNext(
+              (
+                myLoPrioWrEn
+                && myItemAddr === myLoPrioAddr
+              ),
+              init=False
+            )
+          )
+        ) {
+          is (M"1000") {
+            myItemRdData.assignFromBits(myImplRdData)
+          }
+          is (M"11--") {
+            myItemRdData := myOtherWrData
+          }
+          is (M"101-") {
+            myItemRdData := RegNext(myHiPrioWrData)
+          }
+          is (M"1001") {
+            myItemRdData := RegNext(myLoPrioWrData)
+          }
+          default {
+            myItemRdData := RegNext(myItemRdData)
+          }
+        }
+      } else {
+        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+
+        myItemRdData.assignFromBits(
+          myTempRdData.asUInt.resize(
+            myItemRdData.asBits.getWidth
+          ).asBits
+        )
+        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+          val myDataRange = (
+            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+            downto byteIdx * cfg.implCfg.byteWidth
+          )
+          switch (
+            RegNext(
+              myItemRdEn,
+              init=False
+            )
+            ## (
+              myOtherWrEn
+              && myOtherWrByteEn(byteIdx)
+              && (
+                RegNext(
+                  myItemAddr,
+                  init=myItemAddr.getZero
+                )
+                === myOtherAddr
+              )
+            )
+            ## (
+              RegNext(
+                (
+                  myHiPrioWrEn
+                  && myHiPrioWrByteEn(byteIdx)
+                  && myItemAddr === myHiPrioAddr
+                ),
+                init=False
+              )
+            )
+            ## (
+              RegNext(
+                (
+                  myLoPrioWrEn
+                  && myLoPrioWrByteEn(byteIdx)
+                  && myItemAddr === myLoPrioAddr
+                ),
+                init=False
+              )
+            )
+          ) {
+            is (M"1000") {
+              myTempRdData(myDataRange).assignFromBits(
+                myImplRdData(myDataRange)
+              )
+            }
+            is (M"11--") {
+              myTempRdData(myDataRange) := (
+                myOtherWrData.asBits(myDataRange)
+              )
+            }
+            is (M"101-") {
+              myTempRdData(myDataRange) := (
+                RegNext(myHiPrioWrData.asBits(myDataRange))
+              )
+            }
+            is (M"1001") {
+              myTempRdData(myDataRange) := (
+                RegNext(myLoPrioWrData.asBits(myDataRange))
+              )
+            }
+            default {
+              myTempRdData(myDataRange) := (
+                RegNext(myTempRdData(myDataRange))
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  val myEitherPortFalseFalseFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, false)
+  ) generate (
+    mkEitherPortFwdArea(
+      duplWriteHigherPrio=(false, false)
+    )
+  )
+  val myEitherPortFalseTrueFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, true)
+  ) generate (
+    mkEitherPortFwdArea(
+      duplWriteHigherPrio=(false, true)
+    )
+  )
+  val myEitherPortTrueFalseFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, false)
+  ) generate (
+    mkEitherPortFwdArea(
+      duplWriteHigherPrio=(true, false)
+    )
+  )
+  val myEitherPortTrueTrueFwdArea = (
+    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, true)
+  ) generate (
+    mkEitherPortFwdArea(
+      duplWriteHigherPrio=(true, true)
+    )
+  )
+}
+object RamTrueDualPortTestSpinalConfig {
+  def spinal = SpinalConfig(
+    targetDirectory="hw/gen",
+    defaultConfigForClockDomains=ClockDomainConfig(
+      resetActiveLevel=HIGH,
+      resetKind=BOOT,
+    )
+  )
+}
+
+object RamTrueDualPortTestToVerilog extends App {
+  RamTrueDualPortTestSpinalConfig.spinal.generateVerilog{
+    val top = RamTrueDualPort(
+      cfg=RamTrueDualPortConfig(
+        //bytesPerWord=2,
+        wordType=Bits(16 bits),
+        depth=1024,
+        optIncludeWrByteEn=true,
+        opt9BitBytes=false,
+        optFwdKind=RamTrueDualPortFwdKind.EitherPort(false, false),
+        //optWrHistLength=1,
+        arrRamStyleAltera="no_rw_check, M10K",
+        arrRamStyleXilinx="block",
+        arrRwAddrCollisionXilinx="",
+      )
+    )
+    //val top = LcvBusNonCoherentDataCacheWithSdramCtrl(
+    //  sdramCtrlCfg=LcvBusSdramCtrlConfig(
+    //    clkRate=100.0 MHz,
+    //    shortDqmToA12A11=true,
+    //  )
+    //)
+    top
+  }
+}
+
+//--------
 case class RamSimpleDualPortConfig[
   WordT <: Data
 ](
