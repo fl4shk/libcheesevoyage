@@ -35787,8 +35787,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     depth=depthLines,
     optIncludeWrByteEn=false,
     optFwdKind=(
-      RamTrueDualPortFwdKind.NoFwd
-      //RamTrueDualPortFwdKind.OppositePortOnly
+      //RamTrueDualPortFwdKind.NoFwd
+      RamTrueDualPortFwdKind.OppositePortOnly
       //RamTrueDualPortFwdKind.EitherPort(
       //  duplWriteHigherPrio=(false, false)
       //)
