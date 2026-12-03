@@ -36843,6 +36843,13 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       }
     }
     is (HiState.READ_RAMS_ETC_PIPE_1) {
+      lineWordRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.addr := convBusAddrToWordIdx(rLoH2dFlow.addr)
+        myPort.wrEn := False
+      }}
+
       lineAttrsRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
@@ -36850,12 +36857,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       }}
 
       lineWordValidRam.foreach{item => {
-        def myPort = item.io.vec.last
-        myPort.rdEn := True
-        myPort.wrEn := False
-      }}
-
-      lineWordRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
         myPort.wrEn := False
