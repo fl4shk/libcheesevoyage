@@ -228,6 +228,9 @@ case class LcvBusCacheConfig(
     //2//1//2//1//2//3
     1//0
   ),
+  //optHiBusBurstKind: LcvBusBurstKind=(
+  //  LcvBusBurstKind.Linear
+  //),
   //private[libcheesevoyage] var busCfg: LcvBusConfig=null,
   private[libcheesevoyage] var busMainCfg: LcvBusMainConfig=null
 ) {

@@ -65,17 +65,12 @@ object Bitscan {
   )
 }
 
-
-case class LcvBusCacheLineAttrs(
+class LcvBusCacheLineAttrsMost(
   cfg: LcvBusConfig,
 ) extends Bundle {
-  //--------
   def cacheCfg = (
     cfg.cacheCfg.get
   )
-  //--------
-  val valid = Bool()
-  def fire = valid
 
   //val lineWordValidVec = (
   //  // TODO: support this in dcache, maybe
@@ -99,8 +94,30 @@ case class LcvBusCacheLineAttrs(
   //) generate (
   //  LcvBusCacheSeqlock(cfg=cfg)
   //)
+}
+
+case class LcvBusCacheLineAttrs(
+  cfg: LcvBusConfig,
+) extends LcvBusCacheLineAttrsMost(
+  cfg=cfg
+) {
+  //--------
+  val valid = Bool()
+  def fire = valid
   //--------
 }
+
+case class LcvBusCacheLineAttrsMultiValid(
+  cfg: LcvBusConfig
+) extends LcvBusCacheLineAttrsMost(
+  cfg=cfg
+) {
+  val valid = (
+    UInt(cacheCfg.lineSizeWords bits)
+  )
+  def fire = valid
+}
+
 case class LcvBusCacheBusPairConfig(
   mainCfg: LcvBusMainConfig,
   loBusCacheCfg: LcvBusCacheConfig,
@@ -35711,7 +35728,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   )
   val lineAttrsRamCfg = RamTrueDualPortConfig(
     wordType=(
-      LcvBusCacheLineAttrs(cfg=loBusCfg)
+      //LcvBusCacheLineAttrs(cfg=loBusCfg)
+      LcvBusCacheLineAttrsMultiValid(cfg=loBusCfg)
     ),
     depth=depthLines,
     opt9BitBytes=(
@@ -35758,32 +35776,32 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     //)
   )
 
-  val lineWordValidRamCfg = RamTrueDualPortConfig(
-    wordType=(
-      UInt(lineSizeWords bits)
-      //Vec.fill(lineSizeWords)(
-      //  Bool()
-      //)
-    ),
-    depth=depthLines,
-    optIncludeWrByteEn=false,
-    optFwdKind=(
-      //RamTrueDualPortFwdKind.NoFwd
-      RamTrueDualPortFwdKind.OppositePortOnly
-      //RamTrueDualPortFwdKind.EitherPort(
-      //  duplWriteHigherPrio=(false, false)
-      //)
-    ),
-    initToZero=true,
-    arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
-    arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
-  )
+  //val lineWordValidRamCfg = RamTrueDualPortConfig(
+  //  wordType=(
+  //    UInt(lineSizeWords bits)
+  //    //Vec.fill(lineSizeWords)(
+  //    //  Bool()
+  //    //)
+  //  ),
+  //  depth=depthLines,
+  //  optIncludeWrByteEn=false,
+  //  optFwdKind=(
+  //    //RamTrueDualPortFwdKind.NoFwd
+  //    RamTrueDualPortFwdKind.OppositePortOnly
+  //    //RamTrueDualPortFwdKind.EitherPort(
+  //    //  duplWriteHigherPrio=(false, false)
+  //    //)
+  //  ),
+  //  initToZero=true,
+  //  arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
+  //  arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
+  //)
 
-  val lineWordValidRam = (
-    Array.fill(numWays)(
-      RamTrueDualPort(cfg=lineWordValidRamCfg)
-    )
-  )
+  //val lineWordValidRam = (
+  //  Array.fill(numWays)(
+  //    RamTrueDualPort(cfg=lineWordValidRamCfg)
+  //  )
+  //)
   //--------
   //--------
   val myLoH2dToWrByteEnStmAdapter = (
@@ -35857,14 +35875,14 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   def rLoH2dBusAddr = rLoH2dFlow.addr
   def rLoH2dBusAddrSet = rLoH2dBusAddr(loBusCacheCfg.setRange)
 
-  val rSavedLoH2dFlow = {
-    val temp = Reg(cloneOf(rLoH2dFlow))
-    temp.init(temp.getZero)
-    temp
-  }
+  //val rSavedLoH2dFlow = {
+  //  val temp = Reg(cloneOf(rLoH2dFlow))
+  //  temp.init(temp.getZero)
+  //  temp
+  //}
 
-  def rSavedLoH2dBusAddr = rSavedLoH2dFlow.addr
-  def rSavedLoH2dBusAddrSet = rSavedLoH2dBusAddr(loBusCacheCfg.setRange)
+  //def rSavedLoH2dBusAddr = rSavedLoH2dFlow.addr
+  //def rSavedLoH2dBusAddrSet = rSavedLoH2dBusAddr(loBusCacheCfg.setRange)
 
   val myLoD2hShiftedDataStmAdapter = (
     !cfg.loBusCfg.haveByteEn
@@ -35944,100 +35962,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       someBusAddr=someBusAddr
     )
   )
-
-  for (ramIdx <- 0 until numWays) {
-    for (vecIdx <- 0 until lineWordRam(ramIdx).io.vec.size) {
-      def myLineWordRamPort = (
-        lineWordRam(ramIdx).io.vec(vecIdx)
-      )
-      def myLineAttrsRamPort = (
-        lineAttrsRam(ramIdx).io.vec(vecIdx)
-      )
-      def myLineBitPlruRamPort = (
-        lineBitPlruRam.io.vec(vecIdx)
-      )
-      def myLineWordValidRamPort = (
-        lineWordValidRam(ramIdx).io.vec(vecIdx)
-      )
-
-      if (vecIdx == 0) {
-        myLineWordRamPort.rdEn := myMainLoH2dPopStm.fire
-        myLineWordRamPort.addr := (
-          convBusAddrToWordIdx(myMainLoH2dPopStm.addr)
-        )
-        myLineWordRamPort.wrEn := False
-        myLineWordRamPort.wrData := myLineWordRamPort.wrData.getZero
-        myLineWordRamPort.wrByteEn := 0x0
-      } else { // if (vecIdx == 1)
-        myLineWordRamPort.rdEn := False
-        myLineWordRamPort.addr := 0x0
-        myLineWordRamPort.wrEn := False
-        myLineWordRamPort.wrData := myLineWordRamPort.wrData.getZero
-        myLineWordRamPort.wrByteEn := (
-          B(
-            myLineWordRamPort.wrByteEn.getWidth bits,
-            default -> True
-          )
-        )
-      }
-
-      if (vecIdx == 0) {
-        myLineAttrsRamPort.rdEn := myMainLoH2dPopStm.fire
-        myLineAttrsRamPort.addr := (
-          convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
-        )
-        myLineAttrsRamPort.wrEn := False
-        myLineAttrsRamPort.wrData := (
-          myLineAttrsRamPort.wrData.getZero
-        )
-      } else { // if (vecIdx == 1)
-        myLineAttrsRamPort.rdEn := False
-        myLineAttrsRamPort.addr := 0x0
-        myLineAttrsRamPort.wrEn := False
-        myLineAttrsRamPort.wrData := (
-          myLineAttrsRamPort.wrData.getZero
-        )
-      }
-
-      if (ramIdx == 0) {
-        if (vecIdx == 0) {
-          myLineBitPlruRamPort.rdEn := myMainLoH2dPopStm.fire
-          myLineBitPlruRamPort.addr := (
-            convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
-          )
-          myLineBitPlruRamPort.wrEn := False
-          myLineBitPlruRamPort.wrData := (
-            myLineBitPlruRamPort.wrData.getZero
-          )
-        } else { // if (vecIdx == 1)
-          myLineBitPlruRamPort.rdEn := False
-          myLineBitPlruRamPort.addr := 0x0
-          myLineBitPlruRamPort.wrEn := False
-          myLineBitPlruRamPort.wrData := (
-            myLineBitPlruRamPort.wrData.getZero
-          )
-        }
-      }
-
-      if (vecIdx == 0) {
-        myLineWordValidRamPort.rdEn := myMainLoH2dPopStm.fire
-        myLineWordValidRamPort.addr := (
-          convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
-        )
-        myLineWordValidRamPort.wrEn := False
-        myLineWordValidRamPort.wrData := (
-          myLineWordValidRamPort.wrData.getZero
-        )
-      } else { // if (vecIdx == 1)
-        myLineWordValidRamPort.rdEn := False
-        myLineWordValidRamPort.addr := 0x0
-        myLineWordValidRamPort.wrEn := False
-        myLineWordValidRamPort.wrData := (
-          myLineWordValidRamPort.wrData.getZero
-        )
-      }
-    }
-  }
   //--------
   val rdLineWord = Vec.fill(lineWordRam.head.io.vec.size)(
     Vec.fill(numWays)(
@@ -36058,11 +35982,30 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     Vec(lineBitPlruRam.io.vec.map{_.rdData})
   )
 
-  val rdLineWordValid = Vec.fill(lineWordValidRam.head.io.vec.size)(
-    Vec.fill(numWays)(
-      cloneOf(lineWordValidRam.head.io.vec.head.rdData)
-    )
-  )
+  //val rdLineWordValid = Vec.fill(lineWordValidRam.head.io.vec.size)(
+  //  Vec.fill(numWays)(
+  //    cloneOf(lineWordValidRam.head.io.vec.head.rdData)
+  //  )
+  //)
+
+  //val myHitLineWordValid = Vec.fill(numWays)(
+  //  UInt(lineSizeWords bits)
+  //)
+  //val myMissLineWordValid = Vec.fill(numWays)(
+  //  UInt(lineSizeWords bits)
+  //)
+
+  ////for (wordIdx <- 0 until lineSizeWords) {
+  ////  temp
+  ////}
+
+  //myHitLineWordValid := (
+  //  RegNext(myHitLineWordValid, init=myHitLineWordValid.getZero)
+  //)
+
+  //myMissLineWordValid := (
+  //  RegNext(myMissLineWordValid, init=myMissLineWordValid.getZero)
+  //)
 
   for (vecIdx <- 0 until rdLineAttrs.size) {
     for (ramIdx <- 0 until numWays) {
@@ -36075,64 +36018,89 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //rdLineBitPlru(vecIdx) := (
       //  lineBitPlruRam.io.vec(vecIdx).rdData
       //)
-      rdLineWordValid(vecIdx)(ramIdx) := (
-        lineWordValidRam(ramIdx).io.vec(vecIdx).rdData
-      )
+      //rdLineWordValid(vecIdx)(ramIdx) := (
+      //  lineWordValidRam(ramIdx).io.vec(vecIdx).rdData
+      //)
     }
   }
   //--------
-  val myTempHaveHitCmpEqLeft = Vec[Vec[UInt]](
-    rdLineAttrs.map(vecItem => Vec(vecItem.map(item => item.tag)))
-  )
-  val myTempHaveHitCmpEqRight = Vec(
-    Vec.fill(numWays)(
-      //RegNext(
-      //  RegNext(mySelLoH2dPopPayload.addr(loBusCacheCfg.tagRange))
-      //  init(0x0)
-      //)
-      //init(0x0),
-      //RegNext(
-      //  myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange),
-      //  init=myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange).getZero
-      //)
-      rLoH2dFlow.addr(loBusCacheCfg.tagRange)
-    ),
-    Vec.fill(numWays)(
-      rSavedLoH2dFlow.addr(loBusCacheCfg.tagRange)
-    ),
-  )
-  val tempHaveHitCmpEq = Vec.fill(rdLineAttrs.size)(
-    Vec.fill(numWays)(Bool())
-  )
-  val haveHit = Vec.fill(rdLineAttrs.size)(
-    Vec.fill(numWays)(
-      Bool()
-    )
-  )
-  for (vecIdx <- 0 until rdLineAttrs.size) {
-    for (ramIdx <- 0 until numWays) {
-      tempHaveHitCmpEq(vecIdx)(ramIdx) := (
-        myTempHaveHitCmpEqLeft(vecIdx)(ramIdx)
-        === myTempHaveHitCmpEqRight(vecIdx)(ramIdx)
+  case class PrefetchEtcInfo(
+  ) extends Bundle {
+    //val valid = Bool()
+    //def fire = valid
+
+    def myCntMax = cfg.prefetchNumLinesAhead.get
+
+    val cnt = (
+      UInt(
+        log2Up(
+          myCntMax.max(2) //+ 1
+        ) + 2 bits
       )
-      haveHit(vecIdx)(ramIdx) := (
-        rdLineAttrs(vecIdx)(ramIdx).fire
-        && tempHaveHitCmpEq(vecIdx)(ramIdx)
-        && rdLineWordValid(vecIdx)(ramIdx)(
-          rLoH2dFlow.addr(
-            myLineWordRamFullLineAddrRshift - 1
-            downto myLineWordRamSingleWordAddrRshift
-          )
+    )
+
+    val myTempRange = (
+      loBusCacheCfg.addrWidth - 2
+      downto loBusCfg.prefetchAddrIncrStartIdx
+    )
+
+    val baseAddr = (
+      cloneOf(
+        //rLoH2dFlow.addr(myTempRange)
+        io.loBus.h2dBus.addr(myTempRange)
+      )
+    )
+    def fullAddr = (
+      Cat(
+        baseAddr,
+        U(
+          loBusCfg.prefetchAddrIncrStartIdx bits,
+          default -> False
         )
+      ).asUInt
+    )
+
+    def burstAddr(
+      someBurstCnt: UInt,
+      incrBurstCnt: Boolean,
+    ): UInt = {
+      hiBusCfg.burstAddr(
+        someAddr=fullAddr,
+        someBurstCnt=someBurstCnt,
+        incrBurstCnt=incrBurstCnt,
       )
     }
+
+    val ramIdx = (
+      myCondHaveLineBitPlruRam
+    ) generate (
+      UInt(log2Up(numWays) bits)
+    )
+  }
+
+  val rPrefetchEtcInfo = {
+    val temp = Reg(PrefetchEtcInfo())
+    //temp.valid.init(False)
+    temp.cnt.init(
+      //cfg.prefetchNumLinesAhead.get //- 1
+      temp.myCntMax
+    )
+    temp
   }
   //--------
   val rHiH2dBurstCnt = (
-    Reg(UInt(loBusCfg.burstCntWidth bits))
-    init(0x0)
+    Vec.fill(2)(
+      Reg(UInt(loBusCfg.burstCntWidth bits))
+      init(0x0)
+    )
   )
   val rHiD2hBurstCnt = (
+    Vec.fill(2)(
+      Reg(UInt(loBusCfg.burstCntWidth bits))
+      init(0x0)
+    )
+  )
+  val rHiLineWordRamBurstCnt = (
     Reg(UInt(loBusCfg.burstCntWidth bits))
     init(0x0)
   )
@@ -36175,6 +36143,222 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
   myHiD2hStm.ready := False
   //--------
+
+  for (ramIdx <- 0 until numWays) {
+    for (vecIdx <- 0 until lineWordRam(ramIdx).io.vec.size) {
+      def myLineWordRamPort = (
+        lineWordRam(ramIdx).io.vec(vecIdx)
+      )
+      def myLineAttrsRamPort = (
+        lineAttrsRam(ramIdx).io.vec(vecIdx)
+      )
+      def myLineBitPlruRamPort = (
+        lineBitPlruRam.io.vec(vecIdx)
+      )
+      //def myLineWordValidRamPort = (
+      //  lineWordValidRam(ramIdx).io.vec(vecIdx)
+      //)
+
+      if (vecIdx == 0) {
+        myLineWordRamPort.rdEn := myMainLoH2dPopStm.fire
+        myLineWordRamPort.addr := (
+          convBusAddrToWordIdx(myMainLoH2dPopStm.addr)
+        )
+        myLineWordRamPort.wrEn := False
+        myLineWordRamPort.wrData := (
+          //myLineWordRamPort.wrData.getZero
+          rLoH2dFlow.data
+        )
+        myLineWordRamPort.wrByteEn := (
+          //0x0
+          rLoH2dFlow.byteEn.asBits
+        )
+      } else { // if (vecIdx == 1)
+        myLineWordRamPort.rdEn := False
+        myLineWordRamPort.addr := (
+          //0x0
+          convBusAddrToWordIdx(
+            rPrefetchEtcInfo.burstAddr(
+              someBurstCnt=rHiLineWordRamBurstCnt,
+              incrBurstCnt=false,
+            )
+          )
+        )
+        myLineWordRamPort.wrEn := False
+        myLineWordRamPort.wrData := (
+          //myLineWordRamPort.wrData.getZero
+          myHiD2hStm.data
+        )
+        myLineWordRamPort.wrByteEn := (
+          B(
+            myLineWordRamPort.wrByteEn.getWidth bits,
+            default -> True
+          )
+        )
+      }
+
+      if (vecIdx == 0) {
+        myLineAttrsRamPort.rdEn := myMainLoH2dPopStm.fire
+        myLineAttrsRamPort.addr := (
+          convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
+        )
+        myLineAttrsRamPort.wrEn := False
+        //myLineAttrsRamPort.wrData := (
+        //  myLineAttrsRamPort.wrData.getZero
+        //)
+        //myLineAttrsRamPort.addr := convBusAddrToLineIdx(busAddr)
+
+        def busAddr = rLoH2dFlow.addr
+        myLineAttrsRamPort.wrData.tag := (
+          busAddr(loBusCacheCfg.tagRange)
+        )
+        myLineAttrsRamPort.wrData.dirty := True
+        myLineAttrsRamPort.wrData.valid := (
+          //True
+          rdLineAttrs.head(ramIdx).fire
+        )
+      } else { // if (vecIdx == 1)
+        myLineAttrsRamPort.rdEn := False
+        myLineAttrsRamPort.addr := (
+          //0x0
+          convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+        )
+        myLineAttrsRamPort.wrEn := False
+
+        //myLineAttrsRamPort.wrData := (
+        //  myLineAttrsRamPort.wrData.getZero
+        //)
+
+        myLineAttrsRamPort.wrData.valid := (
+          //myLineAttrsRamPort.wrData.valid.getZero
+          RegNext(
+            myLineAttrsRamPort.wrData.valid,
+            init=myLineAttrsRamPort.wrData.valid.getZero
+          )
+        )
+        myLineAttrsRamPort.wrData.dirty := False
+        myLineAttrsRamPort.wrData.tag := (
+          rPrefetchEtcInfo.fullAddr(loBusCacheCfg.tagRange)
+        )
+      }
+
+      if (ramIdx == 0) {
+        if (vecIdx == 0) {
+          myLineBitPlruRamPort.rdEn := myMainLoH2dPopStm.fire
+          myLineBitPlruRamPort.addr := (
+            convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
+          )
+          myLineBitPlruRamPort.wrEn := False
+          myLineBitPlruRamPort.wrData := (
+            myLineBitPlruRamPort.wrData.getZero
+          )
+        } else { // if (vecIdx == 1)
+          myLineBitPlruRamPort.rdEn := False
+          myLineBitPlruRamPort.addr := 0x0
+          myLineBitPlruRamPort.wrEn := False
+          myLineBitPlruRamPort.wrData := (
+            myLineBitPlruRamPort.wrData.getZero
+          )
+        }
+      }
+
+      //if (vecIdx == 0) {
+      //  myLineWordValidRamPort.rdEn := myMainLoH2dPopStm.fire
+      //  myLineWordValidRamPort.addr := (
+      //    convBusAddrToLineIdx(myMainLoH2dPopStm.addr)
+      //  )
+      //  myLineWordValidRamPort.wrEn := False
+      //  myLineWordValidRamPort.wrData := (
+      //    myLineWordValidRamPort.wrData.getZero
+      //  )
+      //} else { // if (vecIdx == 1)
+      //  myLineWordValidRamPort.rdEn := False
+      //  myLineWordValidRamPort.addr := 0x0
+      //  myLineWordValidRamPort.wrEn := False
+      //  myLineWordValidRamPort.wrData := (
+      //    myLineWordValidRamPort.wrData.getZero
+      //  )
+      //}
+    }
+  }
+  //--------
+  //--------
+  val myTempHaveHitCmpEqLeft = Vec[Vec[UInt]](
+    rdLineAttrs.map(vecItem => Vec(vecItem.map(item => item.tag)))
+  )
+  val myTempHaveHitCmpEqRight = Vec(
+    Vec.fill(numWays)(
+      //RegNext(
+      //  RegNext(mySelLoH2dPopPayload.addr(loBusCacheCfg.tagRange))
+      //  init(0x0)
+      //)
+      //init(0x0),
+      //RegNext(
+      //  myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange),
+      //  init=myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange).getZero
+      //)
+      rLoH2dFlow.addr(loBusCacheCfg.tagRange)
+    ),
+    Vec.fill(numWays)(
+      //rSavedLoH2dFlow.addr(loBusCacheCfg.tagRange)
+      rPrefetchEtcInfo.fullAddr(loBusCacheCfg.tagRange)
+    ),
+  )
+  val tempHaveHitCmpEq = Vec.fill(rdLineAttrs.size)(
+    Vec.fill(numWays)(Bool())
+  )
+  val haveHit = Vec.fill(rdLineAttrs.size)(
+    Vec.fill(numWays)(
+      Bool()
+    )
+  )
+  for (vecIdx <- 0 until rdLineAttrs.size) {
+    for (ramIdx <- 0 until numWays) {
+      tempHaveHitCmpEq(vecIdx)(ramIdx) := (
+        myTempHaveHitCmpEqLeft(vecIdx)(ramIdx)
+        === myTempHaveHitCmpEqRight(vecIdx)(ramIdx)
+      )
+      haveHit(vecIdx)(ramIdx) := (
+        if (vecIdx == 0) (
+          rdLineAttrs(vecIdx)(ramIdx).fire(
+            rLoH2dFlow.addr(
+              myLineWordRamFullLineAddrRshift - 1
+              downto myLineWordRamSingleWordAddrRshift
+            )
+          )
+          && tempHaveHitCmpEq(vecIdx)(ramIdx)
+        ) else (
+          // I think we probably only need to check `valid` bit 0 since
+          // that by itself
+          // can tell us whether the *whole line* is valid,
+          // considering the `HiState` state machine is the only one to
+          // actually change any of the `valid` bits of the line.
+          // i.e., the `Lo`-side "state machine"
+          // *DOES NOT* change whether a cache line word is valid!
+          // Instead, the `Lo`-side "state machine"
+          // *waits* for a requested cache line word
+          // to be marked valid when it is isn't already.
+          rdLineAttrs(vecIdx)(ramIdx).fire(0)
+          && tempHaveHitCmpEq(vecIdx)(ramIdx)
+        )
+
+        //&& rdLineWordValid(vecIdx)(ramIdx)(
+        //  rLoH2dFlow.addr(
+        //    myLineWordRamFullLineAddrRshift - 1
+        //    downto myLineWordRamSingleWordAddrRshift
+        //  )
+        //)
+
+        //&& myHitLineWordValid(ramIdx)(
+        //  rLoH2dFlow.addr(
+        //    myLineWordRamFullLineAddrRshift - 1
+        //    downto myLineWordRamSingleWordAddrRshift
+        //  )
+        //)
+      )
+    }
+  }
+  //--------
 // >>> for ramIdx in range(numWays):
 // ...     print(ramIdx, (("0" * (numWays - ramIdx - 1))) + "1" + ("-" * ramIdx))
 // ...     
@@ -36195,39 +36379,15 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 // 1 110-
 // 2 10--
 // 3 0---
-  def calcMissRamIdxMask(ramIdx: Int): String = (
+  def calcLineBitPlruRamIdxMask(ramIdx: Int): String = (
     (("1" * (numWays - ramIdx - 1)))
     + "0"
     + ("-" * ramIdx)
   )
   //--------
-  //val rMyTempDoSaveCond = (
-  //  Vec.fill(4)(
-  //    RegNext(
-  //      //RegNext(
-  //      //  (
-  //      //    mySelLoH2dPopStm.fire
-  //      //    //&& !myFullTempIgnoreDupCntCond
-  //      //  ),
-  //      //  init=False
-  //      //)
-  //      myMainLoH2dPopStm.fire,
-  //      init=False
-  //    )
-  //  )
-  //)
-
-  //val rLoInStall = (
-  //  //Reg(Bool(), init=False)
-  //  Vec.fill(2)(
-  //    Reg(Bool(), init=False)
-  //  )
-  //)
-  //val rLoInPortMuxStall = Reg(Bool(), init=False)
   val rLoIdleModeIsStore = Reg(Bool(), init=False)
   val rLoInHitStall = Reg(Bool(), init=False)
   val rLoInMissStall = Reg(Bool(), init=False)
-  //def rLoInAnyStall = rLoInStall.last
 
   switch (
     rLoInHitStall
@@ -36262,7 +36422,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
         switch (rdLineBitPlru.head) {
           for (ramIdx <- 0 until numWays) {
-            val myRamIdxMask = calcMissRamIdxMask(ramIdx=ramIdx)
+            val myRamIdxMask = calcLineBitPlruRamIdxMask(
+              ramIdx=ramIdx
+            )
             is (MaskedLiteral(myRamIdxMask)) {
               wrLineBitPlru(ramIdx) := True
               rSavedRamIdx := ramIdx
@@ -36272,6 +36434,18 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           }
         }
       }
+
+      myLoD2hPushStm.busPayload.src := rLoH2dFlow.src
+
+      if (!cfg.myFifoThingLoBusCfg.haveByteEn) {
+        myLoD2hPushStm.busPayload.byteSize := rLoH2dFlow.byteSize
+        myLoD2hPushStm.busPayload.addrLo := (
+          rLoH2dFlow.addr(
+            cfg.myFifoThingLoBusCfg.addrLoWidth - 1 downto 0
+          )
+        )
+      }
+      myLoD2hPushStm.busPayload.txnCnt := rLoH2dFlow.txnCnt
     }
 
     for (ramIdx <- 0 until numWays) {
@@ -36362,8 +36536,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
           myLineWordRamPort.wrEn := True
           myLineWordRamPort.addr := convBusAddrToWordIdx(busAddr)
-          myLineWordRamPort.wrData := rLoH2dFlow.data
-          myLineWordRamPort.wrByteEn := rLoH2dFlow.byteEn.asBits
+          //myLineWordRamPort.wrData := rLoH2dFlow.data
+          //myLineWordRamPort.wrByteEn := rLoH2dFlow.byteEn.asBits
         }
 
         when (
@@ -36376,12 +36550,15 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.head
 
           myLineAttrsRamPort.wrEn := True
-          myLineAttrsRamPort.addr := convBusAddrToLineIdx(busAddr)
-          myLineAttrsRamPort.wrData.tag := (
-            busAddr(loBusCacheCfg.tagRange)
-          )
-          myLineAttrsRamPort.wrData.dirty := True
-          myLineAttrsRamPort.wrData.valid := True
+          //myLineAttrsRamPort.addr := convBusAddrToLineIdx(busAddr)
+          //myLineAttrsRamPort.wrData.tag := (
+          //  busAddr(loBusCacheCfg.tagRange)
+          //)
+          //myLineAttrsRamPort.wrData.dirty := True
+          //myLineAttrsRamPort.wrData.valid := (
+          //  //True
+          //  rdLineAttrs.head(ramIdx).fire
+          //)
         }
       }
 
@@ -36406,12 +36583,34 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         + ("-" * numWays)
       )
     ) {
-      rLoInHitStall := False
+      myLoD2hPushStm.valid := True
+      rLoInHitStall := (
+        //False
+
+        // Effectively,
+        // this sets `rLoInHitStall` to `False`
+        // upon `myLoD2hPushStm.fire`,
+        // which changes the pseudo-"state"
+        // of the enclosing `switch` statement
+        // effectively back to what you
+        // could call the `IDLE` "state".
+        // I guess this is not a "proper" state machine because the
+        // "states" are encoded as basically-separate 1-bit registers
+        // instead of a `Bits`, `UInt` or `SpinalEnum`!
+        !myLoD2hPushStm.ready
+      )
 
       myMainLoH2dPopStm.ready := (
+        // Effectively,
+        // this sets `myMainLoH2dPopStm.ready` to `True`
+        // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
+        myLoD2hPushStm.ready
+
+        //False
         //True
         // TODO: maybe this can be `True` instead?
-        !rLoH2dFlow.fire
+        //!rLoH2dFlow.fire
+        //myLo
       )
     }
 
@@ -36426,16 +36625,80 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     //  rLoInHitStall := False
     //}
 
-    is (
-      MaskedLiteral(
-        "-"     // -rLoInHitStall
-        + "1"   // rLoInMissStall
-        + "-"   // -rLoH2dFlow.fire
-        + ("-" * numWays)
-      )
-    ) {
-      // in this `case`, we are in the middle of handling a cache miss
-    }
+    //is (
+    //  MaskedLiteral(
+    //    "-"     // -rLoInHitStall
+    //    + "1"   // rLoInMissStall
+    //    + "1"   // rLoH2dFlow.fire
+    //    + ("-" * numWays)
+    //  )
+    //) {
+    //  // in this `case`, we are in the middle of handling a cache miss,
+    //  // and we are waiting for the requested cache-line-word to
+    //  // be marked `valid`
+
+    //  //switch (
+    //  //  rLoH2dFlow.isWrite
+    //  //  ## rSavedRamIdx
+    //  //  ## rLoH2dFlow.addr(
+    //  //    myLineWordRamFullLineAddrRshift - 1
+    //  //    downto myLineWordRamSingleWordAddrRshift
+    //  //  )
+    //  //) {
+    //  //  for (ramIdx <- 0 until numWays) {
+    //  //    for (wordIdx <- 0 until lineSizeWords) {
+    //  //      is (
+    //  //        ramIdx
+    //  //      ) {
+    //  //        // load
+
+    //  //        when (
+    //  //          rdLineWordValid.head(ramIdx)(wordIdx)
+    //  //        ) {
+    //  //        }
+    //  //      }
+
+    //  //      is (
+    //  //        (1 << rSavedRamIdx.getWidth)
+    //  //        | ramIdx
+    //  //      ) {
+    //  //        // store
+    //  //      }
+    //  //    }
+    //  //  }
+    //  //  default {
+    //  //  }
+    //  //}
+
+    //  //for (ramIdx <- 0 until numWays) {
+    //  //}
+
+    //  //switch (
+    //  //  rLoH2dFlow.isWrite
+    //  //) {
+    //  //}
+    //}
+
+    //is (
+    //  MaskedLiteral(
+    //    "-"     // -rLoInHitStall
+    //    + "1"   // rLoInMissStall
+    //    + "0"   // rLoH2dFlow.fire
+    //    + ("-" * numWays)
+    //  )
+    //) {
+    //  // in this `case`, we are in the middle of handling a cache miss,
+    //  // and now the requested cache-line-word is marked `valid`.
+    //  myLoD2hPushStm.valid := True
+
+    //  myLoD2hPushStm.busPayload.data := rdLineWord.head(rSavedRamIdx)
+
+    //  when (
+    //    myLoD2hPushStm.ready
+    //  ) {
+    //    rLoInMissStall := False
+    //  }
+    //}
 
     is (
       MaskedLiteral(
@@ -36461,6 +36724,215 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     rLoH2dFlow.valid := True
     rLoH2dFlow.payload := myMainLoH2dPopStm.payload
     rLoIdleModeIsStore := myMainLoH2dPopStm.isWrite
+  }
+
+  object HiState
+  extends SpinalEnum(defaultEncoding=binaryOneHot) {
+    val
+      IDLE,
+      READ_ATTRS_PIPE_1,
+      READ_ATTRS,
+      CLEAR_LINE_WORD_VALID_VEC,
+      SEND_LINE_TO_HI_BUS_PIPE_1,
+      SEND_LINE_TO_HI_BUS,
+      RECV_LINE_FROM_HI_BUS_PIPE_1,
+      RECV_LINE_FROM_HI_BUS
+      = newElement();
+  }
+  val rHiState = (
+    Reg(HiState())
+    init(HiState.IDLE)
+  )
+
+  switch (rHiState) {
+    is (HiState.IDLE) {
+      switch (
+        rLoInMissStall
+        ## rPrefetchEtcInfo.cnt.msb
+      ) {
+        is (M"1-") {
+          rHiState := (
+            HiState.READ_ATTRS_PIPE_1
+            //HiState.CLEAR_LINE_WORD_VALID_VEC
+          )
+          //rPrefetchEtcInfo.valid := False
+          rPrefetchEtcInfo.baseAddr := (
+            rLoH2dFlow.addr(rPrefetchEtcInfo.myTempRange)
+          )
+          rPrefetchEtcInfo.cnt := rPrefetchEtcInfo.myCntMax
+          rPrefetchEtcInfo.ramIdx := rSavedRamIdx
+        }
+
+        is (M"00") {
+          rHiState := HiState.READ_ATTRS_PIPE_1
+          //rPrefetchEtcInfo.valid := True
+          rPrefetchEtcInfo.baseAddr := rPrefetchEtcInfo.baseAddr + 1
+          rPrefetchEtcInfo.cnt := rPrefetchEtcInfo.cnt - 1
+        }
+
+        // is (M"01")
+        default {
+          // we wait for a miss, as the prefetcher's number-of-lines
+          // counter reached its maximum value!
+        }
+      }
+    }
+    is (HiState.READ_ATTRS_PIPE_1) {
+      //lineAttrsRam
+      //switch (
+      //) {
+      //}
+      lineAttrsRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.wrEn := False
+      }}
+    }
+    is (HiState.READ_ATTRS) {
+      //rSavedRdLineAttrsTag := myRdLineAttrs.tag
+      switch (
+        //rPrefetchEtcInfo.fire
+        //rLoInMissStall
+        //## 
+        haveHit.last.asBits
+      ) {
+        for (ramIdx <- 0 until numWays) {
+          val myRamIdxMask = calcHitRamIdxMask(ramIdx=ramIdx)
+          is (
+            myRamIdxMask
+          ) {
+          }
+        }
+        default {
+        }
+      }
+    }
+    is (HiState.CLEAR_LINE_WORD_VALID_VEC) {
+      lineAttrsRam.zipWithIndex.foreach{
+        case (item, ramIdx) => {
+          def myOtherPort = item.io.vec.head
+          def myPort = item.io.vec.last
+          myPort.rdEn := False
+          val mySharedCond = (
+            !(
+              // check for a write conflict between the ports!
+              // This should only be a problem for a store cache hit
+              myOtherPort.wrEn
+              && myOtherPort.addr === myPort.addr
+            )
+            && rPrefetchEtcInfo.ramIdx === ramIdx
+          ) 
+          //when (mySharedCond) {
+          //  myPort.wrEn := True
+          //}
+
+          myPort.wrEn := mySharedCond
+
+          switch (
+            mySharedCond
+            ## rdLineAttrs.last(ramIdx).dirty
+          ) {
+            is (M"11") {
+              rHiState := HiState.SEND_LINE_TO_HI_BUS_PIPE_1
+            }
+            is (M"10") {
+              rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
+            }
+            default {
+            }
+          }
+
+          myPort.wrData.valid := 0x0
+        }
+      }
+      //switch (
+      //  rPrefetchEtcInfo.ramIdx
+      //) {
+      //  for (ramIdx <- 0 until numWays) {
+      //    is (ramIdx) {
+      //      lineAttrsRam(ramIdx)
+      //    }
+      //  }
+      //}
+    }
+    is (HiState.SEND_LINE_TO_HI_BUS_PIPE_1) {
+      val myTempAddr = (
+        Cat(
+          False,
+          rSavedRdLineAttrsTag,
+          (
+            //rSavedLoH2dBusAddrSet
+            rPrefetchEtcInfo.fullAddr(loBusCacheCfg.setRange)
+          ),
+          U(s"${log2Up(loBusCfg.burstCntMaxNumBytes)}'d0"),
+        ).asUInt
+      )
+
+      if (io.dbgInfo != null) {
+        io.dbgInfo.missSend.cnt := (
+          io.dbgInfo.missSend.cnt + 1
+        )
+        io.dbgInfo.missSend.isWrite := True
+
+        io.dbgInfo.missSend.addr := (
+          myTempAddr.resize(io.dbgInfo.missSend.addr.getWidth)
+        )
+        io.dbgInfo.missRecv.isPrefetch := (
+          //rPrefetchEtcInfo.fire
+          !rLoInMissStall
+        )
+        io.dbgInfo.missSend.ramIdx := (
+          Mux(
+            (
+              //!rPrefetchEtcInfo.fire
+              rLoInMissStall
+            ),
+            rSavedRamIdx,
+            rPrefetchEtcInfo.ramIdx,
+          )
+        )
+      }
+    }
+    is (HiState.SEND_LINE_TO_HI_BUS) {
+    }
+    is (HiState.RECV_LINE_FROM_HI_BUS_PIPE_1) {
+      if (io.dbgInfo != null) {
+        io.dbgInfo.missRecv.cnt := (
+          io.dbgInfo.missRecv.cnt + 1
+        )
+        io.dbgInfo.missRecv.isWrite := False
+
+        io.dbgInfo.missRecv.addr := (
+          //rLoH2dFlow.addr
+          Mux(
+            (
+              //!rPrefetchEtcInfo.fire
+              rLoInMissStall
+            ),
+            rLoH2dFlow.addr,
+            rPrefetchEtcInfo.fullAddr,
+          )
+        )
+        io.dbgInfo.missRecv.isPrefetch := (
+          //rPrefetchEtcInfo.fire
+          !rLoInMissStall
+        )
+        io.dbgInfo.missRecv.ramIdx := (
+          Mux(
+            (
+              //!rPrefetchEtcInfo.fire
+              rLoInMissStall
+            ),
+            rSavedRamIdx,
+            rPrefetchEtcInfo.ramIdx,
+          )
+        )
+      }
+
+      rHiState := HiState.RECV_LINE_FROM_HI_BUS
+    }
+    is (HiState.RECV_LINE_FROM_HI_BUS) {
+    }
   }
 }
 
