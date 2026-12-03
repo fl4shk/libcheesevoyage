@@ -36847,6 +36847,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         myPort.rdEn := True
         myPort.wrEn := False
       }}
+      rHiState := HiState.READ_ATTRS
     }
     is (HiState.READ_ATTRS) {
       //rSavedRdLineAttrsTag := myRdLineAttrs.tag
