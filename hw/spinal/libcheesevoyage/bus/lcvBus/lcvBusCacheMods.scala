@@ -37274,6 +37274,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
                 someAddr=rLoH2dFlow.addr
               )
             )
+            && myHiD2hStm.fire
           ) {
             myPort.wrByteEn := (
               RegNext(
@@ -37349,6 +37350,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           )
           //|| rSeenHiD2hLastFire
         )
+        && myHiD2hStm.fire
       ) {
         rSeenHiD2hReqWord := True
         myLoD2hPushStm.busPayload.data := myHiD2hStm.data
