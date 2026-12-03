@@ -36889,8 +36889,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
             )
           }
           is (
-            "1"
-            + myRamIdxMask
+            MaskedLiteral(
+              "1"
+              + myRamIdxMask
+            )
           ) {
             def myPort = lineWordRam(ramIdx).io.vec.last
             myPort.rdEn := False
