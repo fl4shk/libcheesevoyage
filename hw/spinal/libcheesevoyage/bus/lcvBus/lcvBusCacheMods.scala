@@ -37027,7 +37027,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         io.dbgInfo.missSend.addr := (
           myTempAddr.head.resize(io.dbgInfo.missSend.addr.getWidth)
         )
-        io.dbgInfo.missRecv.isPrefetch := (
+        io.dbgInfo.missSend.isPrefetch := (
           rPrefetchEtcInfo.fire
           //!rLoInMissStall
         )
@@ -37196,8 +37196,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           //    //rLoInMissStall
           //  ),
           //  rLoH2dFlow.addr,
-            rPrefetchEtcInfo.fullAddr,
+            rPrefetchEtcInfo.fullAddr
           //)
+          .resize(
+            io.dbgInfo.missRecv.addr.getWidth
+          )
         )
         io.dbgInfo.missRecv.isPrefetch := (
           rPrefetchEtcInfo.fire
