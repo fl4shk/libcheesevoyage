@@ -36873,18 +36873,31 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     }
     is (HiState.MISS_READ_RAMS_ETC) {
       switch (
-        haveHit.last.asBits
+        rLoH2dFlow.isWrite
+        ## haveHit.last.asBits
       ) {
         for (ramIdx <- 0 until numWays) {
           val myRamIdxMask = calcHitRamIdxMask(ramIdx=ramIdx)
           is (
             MaskedLiteral(
-              myRamIdxMask
+              "0"
+              + myRamIdxMask
             )
           ) {
             myLoD2hPushStm.busPayload.data := (
               rdLineWord.last(ramIdx)
             )
+          }
+          is (
+            "1"
+            + myRamIdxMask
+          ) {
+            def myPort = lineWordRam(ramIdx).io.vec.last
+            myPort.rdEn := False
+            myPort.addr := convBusAddrToWordIdx(rLoH2dFlow.addr)
+            myPort.wrEn := True
+            myPort.wrData := rLoH2dFlow.data
+            myPort.wrByteEn := rLoH2dFlow.byteEn.asBits
           }
         }
         default {
