@@ -37298,7 +37298,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       }
 
       myHiH2dStm.data := 0x0//rdLineWord.last(rPrefetchEtcInfo.ramIdx)
-      myHiH2dStm.addr := myTempAddr.last
+      myHiH2dStm.addr := (
+        myTempAddr.last.resize(
+          myHiH2dStm.addr.getWidth
+        )
+      )
       //myHiH2dStm.src := rLoH2dFlow.src
       myHiH2dStm.isWrite := False
 
