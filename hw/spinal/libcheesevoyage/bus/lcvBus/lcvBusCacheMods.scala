@@ -36773,8 +36773,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   extends SpinalEnum(defaultEncoding=binaryOneHot) {
     val
       IDLE,
-      READ_ATTRS_PIPE_1,
-      READ_ATTRS,
+      READ_RAMS_ETC_PIPE_1,
+      MISS_READ_RAMS_ETC,
+      PREFETCH_READ_RAMS_ETC,
       CLEAR_LINE_WORD_VALID_VEC_ETC,
       SEND_LINE_TO_HI_BUS_PIPE_1,
       SEND_LINE_TO_HI_BUS,
@@ -36801,8 +36802,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       ) {
         is (M"1-") {
           rHiState := (
-            //HiState.READ_ATTRS_PIPE_1
-            HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
+            HiState.READ_RAMS_ETC_PIPE_1
+            //HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
           )
           rPrefetchEtcInfo.valid := False
           rPrefetchEtcInfo.baseAddr := (
@@ -36814,7 +36815,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
 
         is (M"00") {
-          rHiState := HiState.READ_ATTRS_PIPE_1
+          rHiState := HiState.READ_RAMS_ETC_PIPE_1
           rPrefetchEtcInfo.valid := True
           rPrefetchEtcInfo.baseAddr := rPrefetchEtcInfo.baseAddr + 1
           rPrefetchEtcInfo.cnt := rPrefetchEtcInfo.cnt - 1
@@ -36841,15 +36842,73 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
       }
     }
-    is (HiState.READ_ATTRS_PIPE_1) {
+    is (HiState.READ_RAMS_ETC_PIPE_1) {
       lineAttrsRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
         myPort.wrEn := False
       }}
-      rHiState := HiState.READ_ATTRS
+
+      lineWordValidRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.wrEn := False
+      }}
+
+      lineWordRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.wrEn := False
+      }}
+
+      when (
+        !rPrefetchEtcInfo.fire
+      ) {
+        rHiState := HiState.MISS_READ_RAMS_ETC
+      } otherwise {
+        rHiState := HiState.PREFETCH_READ_RAMS_ETC
+      }
+      //rHiState := HiState.READ_ATTRS
     }
-    is (HiState.READ_ATTRS) {
+    is (HiState.MISS_READ_RAMS_ETC) {
+      switch (
+        haveHit.last.asBits
+      ) {
+        for (ramIdx <- 0 until numWays) {
+          val myRamIdxMask = calcHitRamIdxMask(ramIdx=ramIdx)
+          is (
+            MaskedLiteral(
+              myRamIdxMask
+            )
+          ) {
+            myLoD2hPushStm.busPayload.data := (
+              rdLineWord.last(ramIdx)
+            )
+          }
+        }
+        default {
+          rHiState := HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
+        }
+      }
+      rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.last
+
+      //switch (
+      //  LcvOrR(haveHit.last)
+      //  ## 
+      //) {
+      //  myLoD2hPushStm.busPayload.data := 
+      //}
+      myLoD2hPushStm.valid := (
+        LcvOrR(haveHit.last)
+      )
+      when (
+        myLoD2hPushStm.fire
+      ) {
+        rLoInMissStall := False
+        rHiState := HiState.IDLE
+      }
+    }
+    is (HiState.PREFETCH_READ_RAMS_ETC) {
       //rSavedRdLineAttrsTag := myRdLineAttrs.tag
       when (
         LcvOrR(
