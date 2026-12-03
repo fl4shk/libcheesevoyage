@@ -36307,8 +36307,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         myLineWordValidRamPort.wrData := (
           //myLineWordValidRamPort.wrData.getZero
           RegNext(
-            myLineWordRamPort.wrData,
-            init=myLineWordRamPort.wrData.getZero
+            myLineWordValidRamPort.wrData,
+            init=myLineWordValidRamPort.wrData.getZero
           )
         )
       }
