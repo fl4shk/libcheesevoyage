@@ -1141,7 +1141,11 @@ case class RamTrueDualPort[
     //  impl.io.vec(vecIdx).rdData
     //)
 
-    impl.io.vec(vecIdx).wrData := io.vec(vecIdx).wrData.asBits
+    impl.io.vec(vecIdx).wrData.assignFromBits(
+      io.vec(vecIdx).wrData.asBits.asUInt.resize(
+        impl.io.vec(vecIdx).wrData.getBitsWidth
+      ).asBits
+    )
   }
 
   val myNoFwdArea = (
