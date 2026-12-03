@@ -36135,6 +36135,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   val rSeenLoD2hFire = Reg(Bool(), init=False)
   val rSeenHiH2dLastFire = Reg(Bool(), init=False)
   val rSeenHiD2hLastFire = Reg(Bool(), init=False)
+  val rSeenHiD2hReqWord = Reg(Bool(), init=False)
 
   def myHiH2dStm = io.hiBus.h2dBus
   def myHiD2hStm = io.hiBus.d2hBus
@@ -36792,6 +36793,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       rSeenLoD2hFire := False
       rSeenHiH2dLastFire := False
       rSeenHiD2hLastFire := False
+      rSeenHiD2hReqWord := False
 
       switch (
         rLoInMissStall
@@ -37250,6 +37252,32 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
             (rPrefetchEtcInfo.ramIdx === ramIdx)
             && myHiD2hStm.fire
           )
+
+          when (
+            RegNext(
+              // we are guranteed to have a bunch of cycles before the
+              // current one
+              // one such that this condition can be registered  
+              (
+                !rPrefetchEtcInfo.fire
+                && rLoH2dFlow.isWrite
+              ),
+              init=False
+            )
+            && (
+              rHiLineWordRamBurstCnt.head
+              === hiBusCfg.addrToBurstCnt(
+                someAddr=rLoH2dFlow.addr
+              )
+            )
+          ) {
+            myPort.wrByteEn := (
+              RegNext(
+                ~rLoH2dFlow.byteEn.asBits
+              )
+              init(0x0)
+            )
+          }
         }
       }
 
@@ -37262,9 +37290,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
             (rPrefetchEtcInfo.ramIdx === ramIdx)
             && myHiD2hStm.fire
           )
-          myPort.wrData(rHiLineWordRamBurstCnt.head) := (
-            True
-          )
+          myPort.wrData(rHiLineWordRamBurstCnt.head) := True
         }
       }
 
@@ -37304,34 +37330,26 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         rSeenHiD2hLastFire := True
       }
 
-      //switch (
-      //  //rLoInMissStall
-      //  rPrefetchEtcInfo.fire
-      //  //## rLoInMissStall
-      //  ## rSeenLoD2hFire
-      //  ## (
-      //    rSeenHiH2dLastFire
-      //    && rSeenHiD2hLastFire
-      //  )
-      //) {
-      //  is (
-      //    //M"01"
-      //    M"001"
-      //  ) {
-      //    // cache miss
-      //  }
-      //  is (
-      //    //M"11"
-      //    M"1-1"
-      //  ) {
-      //    // prefetching
-      //    rHiState := HiState.IDLE
-      //  }
-      //  default {
-      //  }
-      //}
+      when (
+        !rPrefetchEtcInfo.fire
+        && (
+          (
+            rHiLineWordRamBurstCnt.head
+            === hiBusCfg.addrToBurstCnt(
+              someAddr=rLoH2dFlow.addr
+            )
+          )
+          //|| rSeenHiD2hLastFire
+        )
+      ) {
+        rSeenHiD2hReqWord := True
+        myLoD2hPushStm.busPayload.data := myHiD2hStm.data
+      }
 
-      //myLoD2hPushStm
+      myLoD2hPushStm.valid := (
+        rSeenHiD2hReqWord
+        && !rSeenLoD2hFire
+      )
 
       when (
         myLoD2hPushStm.fire
@@ -37351,8 +37369,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         rHiState := HiState.IDLE
       }
     }
-    //is (HiState.FINISH_LO_MISS) {
-    //}
   }
 }
 
