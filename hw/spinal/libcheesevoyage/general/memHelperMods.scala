@@ -389,7 +389,7 @@ private[libcheesevoyage] case class RamSdpPipeNonDataIo[
     cfg.optIncludeWrByteEn
   ) generate (
     in(
-      Bits(ceil(cfg.wordType().asBits.getWidth.toDouble / 8).toInt bits)
+      Bits(ceil(cfg.wordType().getBitsWidth.toDouble / 8).toInt bits)
     )
   )
   //--------
@@ -426,7 +426,7 @@ case class RamSdpPipeIo[
   val wrDataBits = (
     useBitsData
   ) generate (
-    in(Bits(cfg.wordType().asBits.getWidth bits))
+    in(Bits(cfg.wordType().getBitsWidth bits))
   )
   val wrData = (
     !useBitsData
@@ -436,18 +436,18 @@ case class RamSdpPipeIo[
 
   def rdEn = nonDataIo.rdEn
   def rdAddr = nonDataIo.rdAddr
-  //val rdData = out(Bits(cfg.wordType().asBits.getWidth bits))
+  //val rdData = out(Bits(cfg.wordType().getBitsWidth bits))
   val rdDataBits = (
     useBitsData
   ) generate (
-    out(Bits(cfg.wordType().asBits.getWidth bits))
+    out(Bits(cfg.wordType().getBitsWidth bits))
   )
   val rdData = (
     !useBitsData
   ) generate (
     out(cfg.wordType())
   )
-  //val rdDataFromWrAddr = out(Bits(wordType().asBits.getWidth bits))
+  //val rdDataFromWrAddr = out(Bits(wordType().getBitsWidth bits))
   //def asMaster(): Unit = {
   //  master(nonDataIo)
   //  if (useBitsData) {
@@ -1175,7 +1175,12 @@ case class RamTrueDualPort[
         )
       ) {
         is (True) {
-          myItemRdData.assignFromBits(myImplRdData)
+          //myItemRdData.assignFromBits(myImplRdData)
+          myItemRdData.assignFromBits(
+            myImplRdData.asUInt.resize(
+              myItemRdData.getBitsWidth
+            ).asBits
+          )
         }
         //is (False)
         default {
@@ -1223,7 +1228,12 @@ case class RamTrueDualPort[
           )
         ) {
           is (M"10") {
-            myItemRdData.assignFromBits(myImplRdData)
+            //myItemRdData.assignFromBits(myImplRdData)
+            myItemRdData.assignFromBits(
+              myImplRdData.asUInt.resize(
+                myItemRdData.getBitsWidth
+              ).asBits
+            )
           }
           is (M"11") {
             myItemRdData := RegNext(myItemWrData)
@@ -1237,7 +1247,7 @@ case class RamTrueDualPort[
 
         myItemRdData.assignFromBits(
           myTempRdData.asUInt.resize(
-            myItemRdData.asBits.getWidth
+            myItemRdData.getBitsWidth
           ).asBits
         )
         for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
@@ -1337,7 +1347,11 @@ case class RamTrueDualPort[
           )
         ) {
           is (M"100") {
-            myItemRdData.assignFromBits(myImplRdData)
+            myItemRdData.assignFromBits(
+              myImplRdData.asUInt.resize(
+                myItemRdData.getBitsWidth
+              ).asBits
+            )
           }
           is (M"11-") {
             myItemRdData := myOtherWrData
@@ -1354,7 +1368,7 @@ case class RamTrueDualPort[
 
         myItemRdData.assignFromBits(
           myTempRdData.asUInt.resize(
-            myItemRdData.asBits.getWidth
+            myItemRdData.getBitsWidth
           ).asBits
         )
         for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
@@ -1498,7 +1512,12 @@ case class RamTrueDualPort[
           )
         ) {
           is (M"1000") {
-            myItemRdData.assignFromBits(myImplRdData)
+            //myItemRdData.assignFromBits(myImplRdData)
+            myItemRdData.assignFromBits(
+              myImplRdData.asUInt.resize(
+                myItemRdData.getBitsWidth
+              ).asBits
+            )
           }
           is (M"11--") {
             myItemRdData := myOtherWrData
@@ -1518,7 +1537,7 @@ case class RamTrueDualPort[
 
         myItemRdData.assignFromBits(
           myTempRdData.asUInt.resize(
-            myItemRdData.asBits.getWidth
+            myItemRdData.getBitsWidth
           ).asBits
         )
         for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
@@ -1683,7 +1702,7 @@ case class RamSimpleDualPortIo[
   cfg: RamSimpleDualPortConfig[WordT],
 ) extends Bundle {
   //val ramIo = FpgacpuRamSimpleDualPortIo(
-  //  wordWidth=(cfg.wordType().asBits.getWidth),
+  //  wordWidth=(cfg.wordType().getBitsWidth),
   //  addrWidth=log2Up(cfg.depth),
   //)
   val ramIo = RamSdpPipeIo(
@@ -1706,7 +1725,7 @@ case class RamSimpleDualPortIo[
   //  ramIo
   //}
   //val fwdCondDel1 = out(Bool())
-  //val fwdDataDel1 = out(Bits(wordType().asBits.getWidth bits))
+  //val fwdDataDel1 = out(Bits(wordType().getBitsWidth bits))
   //val cmpRdWrAddrEtc = in(Bool())
 }
 case class RamSimpleDualPort[
