@@ -36616,7 +36616,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.head
 
           myLineAttrsRamPort.wrEn := True
-          //myLineAttrsRamPort.addr := convBusAddrToLineIdx(busAddr)
+          myLineAttrsRamPort.addr := convBusAddrToLineIdx(busAddr)
           //myLineAttrsRamPort.wrData.tag := (
           //  busAddr(loBusCacheCfg.tagRange)
           //)
