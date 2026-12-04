@@ -36983,13 +36983,48 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         myPort.wrEn := False
       }}
 
-      when (
-        !rPrefetchEtcInfo.fire
+      //when (
+      //  !rPrefetchEtcInfo.fire
+      //) {
+      //  rHiState := HiState.MISS_READ_RAMS_ETC
+      //} otherwise {
+      //  rHiState := HiState.PREFETCH_READ_RAMS_ETC
+      //}
+
+      switch (
+        rPrefetchEtcInfo.fire
+        ## rPrefetchEtcInfo.ramIdx
       ) {
-        rHiState := HiState.MISS_READ_RAMS_ETC
-      } otherwise {
-        rHiState := HiState.PREFETCH_READ_RAMS_ETC
+        for (ramIdx <- 0 until numWays) {
+          is (
+            (1 << rPrefetchEtcInfo.ramIdx.getWidth)
+            | ramIdx
+          ) {
+            when (
+              !(
+                lineAttrsRam(ramIdx).io.vec.head.wrEn
+                && (
+                  lineAttrsRam(ramIdx).io.vec.head.addr
+                  === lineAttrsRam(ramIdx).io.vec.head.addr
+                )
+              )
+            ) {
+              rHiState := HiState.PREFETCH_READ_RAMS_ETC
+            }
+          }
+        }
+        //is (
+        //  MaskedLiteral(
+        //    "0"
+        //    + ("-" * numWays)
+        //  )
+        //) {
+        //}
+        default {
+          rHiState := HiState.MISS_READ_RAMS_ETC
+        }
       }
+
       //rHiState := HiState.READ_ATTRS
     }
     is (HiState.MISS_READ_RAMS_ETC) {
@@ -37120,8 +37155,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
               // This should only be relevant for a store hit,
               // which should hopefully only happen *once* before the line
               // is evicted.
-              myOtherPort.wrEn
-              && myOtherPort.addr === myPort.addr
+              //myOtherPort.wrEn
+              //&& 
+              myOtherPort.addr === myPort.addr
+              || RegNext(myOtherPort.addr) === myPort.addr
             )
             && rPrefetchEtcInfo.ramIdx === ramIdx
           )
