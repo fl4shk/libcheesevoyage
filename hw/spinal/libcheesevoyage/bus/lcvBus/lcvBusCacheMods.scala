@@ -36851,6 +36851,12 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     }
   }
 
+  when (
+    myLoD2hPushStm.fire
+  ) {
+    rLoH2dFlow.valid := False
+  }
+
   when (myMainLoH2dPopStm.fire) {
     rLoH2dFlow.valid := True
     rLoH2dFlow.payload := myMainLoH2dPopStm.payload
