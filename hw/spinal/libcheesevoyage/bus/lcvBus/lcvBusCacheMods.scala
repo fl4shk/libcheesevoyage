@@ -36650,23 +36650,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           False
         )
       }
-
-      myMainLoH2dPopStm.ready := (
-        //False
-        //rLoH2dFlow.isWrite
-
-        // Effectively,
-        // this sets `myMainLoH2dPopStm.ready` to `True`
-        // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
-        //myLoD2hPushStm.ready
-        myLoD2hPushStm.fire
-
-        //False
-        //True
-        // TODO: maybe this can be `True` instead?
-        //!rLoH2dFlow.fire
-        //myLo
-      )
       //lineWordRam.zipWithIndex.foreach{
       //  case (item, ramIdx) => {
       //    def myPort = item.io.vec.head
@@ -36744,22 +36727,22 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
       }
 
-      //myMainLoH2dPopStm.ready := (
-      //  //False
-      //  rLoH2dFlow.isWrite
+      myMainLoH2dPopStm.ready := (
+        False
+        //rLoH2dFlow.isWrite
 
-      //  // Effectively,
-      //  // this sets `myMainLoH2dPopStm.ready` to `True`
-      //  // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
-      //  //myLoD2hPushStm.ready
-      //  //myLoD2hPushStm.fire
+        // Effectively,
+        // this sets `myMainLoH2dPopStm.ready` to `True`
+        // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
+        //myLoD2hPushStm.ready
+        //myLoD2hPushStm.fire
 
-      //  //False
-      //  //True
-      //  // TODO: maybe this can be `True` instead?
-      //  //!rLoH2dFlow.fire
-      //  //myLo
-      //)
+        //False
+        //True
+        // TODO: maybe this can be `True` instead?
+        //!rLoH2dFlow.fire
+        //myLo
+      )
     }
 
     //is (
