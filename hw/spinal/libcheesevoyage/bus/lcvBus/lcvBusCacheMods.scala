@@ -36624,31 +36624,118 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         + ("-" * numWays)
       )
     ) {
-      myLoD2hPushStm.valid := True
-      rLoInHitStall := (
-        //False
-
-        // Effectively,
-        // this sets `rLoInHitStall` to `False`
-        // upon `myLoD2hPushStm.fire`,
-        // which changes the pseudo-"state"
-        // of the enclosing `switch` statement
-        // effectively back to what you
-        // could call the `IDLE` "state".
-        // I guess this is not a "proper" state machine because the
-        // "states" are encoded as basically-separate 1-bit registers
-        // instead of a `Bits`, `UInt` or `SpinalEnum`!
-        !myLoD2hPushStm.ready
+      myLoD2hPushStm.valid := (
+        //True
+        //!rose(rLoInHitStall)
+        //|| 
+        rLoH2dFlow.isWrite
       )
-
       rLoIdleModeIsStore := rLoH2dFlow.isWrite
+
+      when (myLoD2hPushStm.fire) {
+        rLoInHitStall := (
+          //False
+
+          // Effectively,
+          // this sets `rLoInHitStall` to `False`
+          // upon `myLoD2hPushStm.fire`,
+          // which changes the pseudo-"state"
+          // of the enclosing `switch` statement
+          // effectively back to what you
+          // could call the `IDLE` "state".
+          // I guess this is not a "proper" state machine because the
+          // "states" are encoded as basically-separate 1-bit registers
+          // instead of a `Bits`, `UInt` or `SpinalEnum`!
+          //!myLoD2hPushStm.ready
+          False
+        )
+      }
+      //lineWordRam.zipWithIndex.foreach{
+      //  case (item, ramIdx) => {
+      //    def myPort = item.io.vec.head
+      //    myPort.io.rdEn := !rLoH2
+      //  }
+      //}
+
+      switch (
+        rLoH2dFlow.isWrite
+        ## rose(rLoInHitStall)
+        ## rSavedRamIdx
+      ) {
+        for (ramIdx <- 0 until numWays) {
+          is (
+            // NOTE: this covers
+            // !rLoH2dFlow.isWrite
+            // rose(rLoInHitStall)
+            (1 << rSavedRamIdx.getWidth)
+            | ramIdx
+          ) {
+            def myLineWordRamPort = (
+              lineWordRam(ramIdx).io.vec.head
+            )
+            myLineWordRamPort.rdEn := True
+            myLineWordRamPort.addr := (
+              convBusAddrToWordIdx(rLoH2dFlow.addr)
+            )
+            myLineWordRamPort.wrEn := False
+
+            def myLineWordValidRamPort = (
+              lineWordValidRam(ramIdx).io.vec.head
+            )
+            myLineWordValidRamPort.rdEn := True
+            myLineWordValidRamPort.addr := (
+              convBusAddrToLineIdx(rLoH2dFlow.addr)
+            )
+            myLineWordValidRamPort.wrEn := False
+          }
+          is (
+            // NOTE: this covers
+            // !rLoH2dFlow.isWrite
+            // !rose(rLoInHitStall)
+            //(1 << rSavedRamIdx.getWidth)
+            //|
+            ramIdx
+          ) {
+            def myLineWordRamPort = (
+              lineWordRam(ramIdx).io.vec.head
+            )
+            def myLineWordValidRamPort = (
+              lineWordValidRam(ramIdx).io.vec.head
+            )
+            myLoD2hPushStm.busPayload.data := rdLineWord.head(ramIdx)
+
+            //when (
+            //  !myLineWordValidRamPort.rdData
+            //) {
+            //}
+            myLoD2hPushStm.valid := (
+              rdLineWordValid.head(ramIdx)(
+                convBusAddrToWordWithinLineIdx(rLoH2dFlow.addr)
+              )
+            )
+            when (
+              !myLoD2hPushStm.valid
+            ) {
+              // handle a potential hazard
+              rLoInHitStall := False
+              rLoInMissStall := True
+              //rSavedRamIdx := ramIdx
+            }
+          }
+        }
+        default {
+        }
+      }
 
       myMainLoH2dPopStm.ready := (
         //False
+        rLoH2dFlow.isWrite
+
         // Effectively,
         // this sets `myMainLoH2dPopStm.ready` to `True`
         // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
-        myLoD2hPushStm.ready
+        //myLoD2hPushStm.ready
+        //myLoD2hPushStm.fire
 
         //False
         //True
