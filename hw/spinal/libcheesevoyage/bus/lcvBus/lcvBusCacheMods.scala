@@ -37151,26 +37151,31 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
           val mySharedCond = (
             !(
-              // Check for a write conflict between the ports!
-              // This should only be relevant for a store hit,
-              // which should hopefully only happen *once* before the line
-              // is evicted.
-              //myOtherPort.wrEn
-              //&& 
               (
+                // Check for a write conflict between the ports!
+                // This should only be relevant for a store hit,
+                // which should hopefully only happen *once* before the line
+                // is evicted.
+                //myOtherPort.wrEn
+                //&& 
                 (
-                  myOtherPort.rdEn
-                  || myOtherPort.wrEn
+                  //(
+                  //  myOtherPort.rdEn
+                  //  || myOtherPort.wrEn
+                  //)
+                  //&&
+                  myOtherPort.addr === myPort.addr
                 )
-                && myOtherPort.addr === myPort.addr
-              )
-              || (
-                (
-                  RegNext(myOtherPort.rdEn)
-                  || RegNext(myOtherPort.wrEn)
+                || (
+                  //(
+                  //  RegNext(myOtherPort.rdEn)
+                  //  || RegNext(myOtherPort.wrEn)
+                  //)
+                  //&& 
+                  RegNext(myOtherPort.addr) === myPort.addr
                 )
-                && RegNext(myOtherPort.addr) === myPort.addr
               )
+              && rPrefetchEtcInfo.fire
             )
             && rPrefetchEtcInfo.ramIdx === ramIdx
           )
