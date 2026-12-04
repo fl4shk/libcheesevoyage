@@ -37297,7 +37297,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
           // Should be harmless to read from every way's `lineWordRam`
           // element! 
-          myPort.rdEn := True
+          myPort.rdEn := (
+            //True
+            !rSeenHiH2dLastFire
+          )
           myPort.wrEn := False
           //myPort.addr := convBusAddrToWordIdx(myTempAddr.head)
         }
@@ -37448,6 +37451,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
               )
             )
             && myHiD2hStm.fire
+            && !rSeenLoD2hFire
           ) {
             myPort.wrByteEn := (
               RegNext(
