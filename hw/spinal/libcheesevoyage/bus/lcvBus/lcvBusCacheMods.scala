@@ -36136,6 +36136,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   val rSeenHiH2dLastFire = Reg(Bool(), init=False)
   val rSeenHiD2hLastFire = Reg(Bool(), init=False)
   val rSeenHiD2hReqWord = Reg(Bool(), init=False)
+  val rSeenLastLineWordValidRamWrite = Reg(Bool(), init=False)
 
   def myHiH2dStm = io.hiBus.h2dBus
   def myHiD2hStm = io.hiBus.d2hBus
@@ -36326,7 +36327,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         myLineWordValidRamPort.rdEn := False
         myLineWordValidRamPort.addr := (
           //0x0
-          convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+          RegNext(
+            RegNext(
+              convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+            )
+          )
         )
         myLineWordValidRamPort.wrEn := False
         myLineWordValidRamPort.wrData := (
@@ -36916,6 +36921,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       rSeenHiH2dLastFire := False
       rSeenHiD2hLastFire := False
       rSeenHiD2hReqWord := False
+      rSeenLastLineWordValidRamWrite := False
 
       switch (
         rLoInMissStall
@@ -37569,11 +37575,30 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
           myPort.rdEn := False
           myPort.wrEn := (
-            (rPrefetchEtcInfo.ramIdx === ramIdx)
-            && myHiD2hStm.fire
+            RegNext(
+              RegNext(
+                (rPrefetchEtcInfo.ramIdx === ramIdx)
+                && myHiD2hStm.fire
+              )
+            )
           )
-          myPort.wrData(rHiLineWordRamBurstCnt.head) := True
+          myPort.wrData(
+            RegNext(
+              RegNext(
+                rHiLineWordRamBurstCnt.head
+              )
+            )
+          ) := True
         }
+      }
+      when (
+        RegNext(
+          RegNext(
+            myHiD2hStm.fire
+            && myHiD2hStm.burstLast
+          )
+        )
+      ) {
       }
 
       //myHiH2dStm.data := 0x0//rdLineWord.last(rPrefetchEtcInfo.ramIdx)
