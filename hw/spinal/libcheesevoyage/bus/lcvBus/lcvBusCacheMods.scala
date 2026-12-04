@@ -37326,16 +37326,16 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
             //True
             //!rSeenHiH2dLastFire
             //myHiH2dStm.ready
-            //myHiH2dStm.ready
-            True
+            myHiH2dStm.ready
+            //True
           )
           myPort.wrEn := False
 
-          when (
-            !myHiH2dStm.ready
-          ) {
-            myPort.addr := RegNext(myPort.addr)
-          }
+          //when (
+          //  !myHiH2dStm.ready
+          //) {
+          //  myPort.addr := RegNext(myPort.addr)
+          //}
 
           //myPort.addr := convBusAddrToWordIdx(myTempAddr.head)
         }
