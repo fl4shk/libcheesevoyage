@@ -37600,6 +37600,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           )
         )
       ) {
+        rSeenLastLineWordValidRamWrite := True
       }
 
       //myHiH2dStm.data := 0x0//rdLineWord.last(rPrefetchEtcInfo.ramIdx)
@@ -37692,7 +37693,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           || rSeenLoD2hFire
         )
         && rSeenHiH2dLastFire
-        && rSeenHiD2hLastFire
+        //&& rSeenHiD2hLastFire
+        && rSeenLastLineWordValidRamWrite
       ) {
         rHiState := HiState.IDLE
       }
