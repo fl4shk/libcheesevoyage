@@ -37157,8 +37157,20 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
               // is evicted.
               //myOtherPort.wrEn
               //&& 
-              myOtherPort.addr === myPort.addr
-              || RegNext(myOtherPort.addr) === myPort.addr
+              (
+                (
+                  myOtherPort.rdEn
+                  || myOtherPort.wrEn
+                )
+                && myOtherPort.addr === myPort.addr
+              )
+              || (
+                (
+                  RegNext(myOtherPort.rdEn)
+                  || RegNext(myOtherPort.wrEn)
+                )
+                && RegNext(myOtherPort.addr) === myPort.addr
+              )
             )
             && rPrefetchEtcInfo.ramIdx === ramIdx
           )
