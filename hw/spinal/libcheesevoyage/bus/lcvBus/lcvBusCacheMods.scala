@@ -37005,7 +37005,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
                 lineAttrsRam(ramIdx).io.vec.head.wrEn
                 && (
                   lineAttrsRam(ramIdx).io.vec.head.addr
-                  === lineAttrsRam(ramIdx).io.vec.head.addr
+                  === lineAttrsRam(ramIdx).io.vec.last.addr
                 )
               )
             ) {
