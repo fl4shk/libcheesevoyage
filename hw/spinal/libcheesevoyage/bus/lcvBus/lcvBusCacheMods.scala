@@ -37366,7 +37366,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       myHiH2dStm.burstLast := LcvAndR(rHiLineWordRamBurstCnt.last)
       //myHiH2dStm.burstCnt := hiBusCfg.maxBurstSizeMinus1
 
-      myHiH2dStm.valid := !rSeenHiH2dLastFire
+      myHiH2dStm.valid := (
+        //!rSeenHiH2dLastFire
+        !rSeenHiH2dLastFire
+      )
 
       when (myHiH2dStm.fire) {
         rHiLineWordRamBurstCnt.foreach{item => {
