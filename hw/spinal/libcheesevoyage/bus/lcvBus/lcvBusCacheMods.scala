@@ -36641,12 +36641,14 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         !myLoD2hPushStm.ready
       )
 
+      rLoIdleModeIsStore := rLoH2dFlow.isWrite
+
       myMainLoH2dPopStm.ready := (
-        False
-        //// Effectively,
-        //// this sets `myMainLoH2dPopStm.ready` to `True`
-        //// upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
-        //myLoD2hPushStm.ready
+        //False
+        // Effectively,
+        // this sets `myMainLoH2dPopStm.ready` to `True`
+        // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
+        myLoD2hPushStm.ready
 
         //False
         //True
