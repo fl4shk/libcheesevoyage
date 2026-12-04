@@ -37578,10 +37578,16 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       }
 
       when (
-        rSeenHiD2hReqWord
-        && !rSeenLoD2hFire
+        rose(rSeenHiD2hReqWord)
       ) {
         myLoD2hPushStm.busPayload.data := RegNext(myHiD2hStm.data)
+      }
+
+      when (
+        rSeenHiD2hReqWord
+        //&& !rSeenLoD2hFire
+      ) {
+        //myLoD2hPushStm.busPayload.data := RegNext(myHiD2hStm.data)
         myLoD2hPushStm.valid := (
           True
         )
