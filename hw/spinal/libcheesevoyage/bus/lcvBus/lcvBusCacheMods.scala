@@ -36765,7 +36765,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   when (myMainLoH2dPopStm.fire) {
     rLoH2dFlow.valid := True
     rLoH2dFlow.payload := myMainLoH2dPopStm.payload
-    rLoIdleModeIsStore := myMainLoH2dPopStm.isWrite
+    //rLoIdleModeIsStore := myMainLoH2dPopStm.isWrite
   }
   //--------
 
