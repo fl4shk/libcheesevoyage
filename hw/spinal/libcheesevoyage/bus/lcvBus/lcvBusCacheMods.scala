@@ -36149,7 +36149,31 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //  )
   //)
   myHiH2dStm.addr := 0x0
-  myHiH2dStm.data := 0x0
+  //myHiH2dStm.data := (
+  //  //0x0
+  //  RegNext(
+  //    myHiH2dStm.data
+  //  )
+  //)
+
+  
+  switch (
+    myHiH2dStm.ready
+    ## rPrefetchEtcInfo.ramIdx
+  ) {
+    for (ramIdx <- 0 until numWays) {
+      is (
+        (1 << rPrefetchEtcInfo.ramIdx.getWidth)
+        | ramIdx
+      ) {
+        myHiH2dStm.data := rdLineWord.last(ramIdx)
+      }
+    }
+    default {
+      myHiH2dStm.data := RegNext(myHiH2dStm.data)
+    }
+  }
+
   myHiH2dStm.isWrite := False
   myHiH2dStm.src := 0x0
   myHiH2dStm.byteEn := (
@@ -37298,8 +37322,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           // Should be harmless to read from every way's `lineWordRam`
           // element! 
           myPort.rdEn := (
-            //True
-            !rSeenHiH2dLastFire
+            True
+            //!rSeenHiH2dLastFire
           )
           myPort.wrEn := False
           //myPort.addr := convBusAddrToWordIdx(myTempAddr.head)
@@ -37314,7 +37338,13 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //  }
       //}
 
-      myHiH2dStm.data := rdLineWord.last(rPrefetchEtcInfo.ramIdx)
+      //when (
+      //  myHiH2dStm.ready
+      //) {
+      //  myHiH2dStm.data := (
+      //    rdLineWord.last(rPrefetchEtcInfo.ramIdx)
+      //  )
+      //}
       myHiH2dStm.addr := myTempAddr.last.resize(
         myHiH2dStm.addr.getWidth
       )
@@ -37476,7 +37506,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
       }
 
-      myHiH2dStm.data := 0x0//rdLineWord.last(rPrefetchEtcInfo.ramIdx)
+      //myHiH2dStm.data := 0x0//rdLineWord.last(rPrefetchEtcInfo.ramIdx)
       myHiH2dStm.addr := (
         myTempAddr.last.resize(
           myHiH2dStm.addr.getWidth
