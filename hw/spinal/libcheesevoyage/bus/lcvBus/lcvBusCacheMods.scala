@@ -36642,10 +36642,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       )
 
       myMainLoH2dPopStm.ready := (
-        // Effectively,
-        // this sets `myMainLoH2dPopStm.ready` to `True`
-        // upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
-        myLoD2hPushStm.ready
+        False
+        //// Effectively,
+        //// this sets `myMainLoH2dPopStm.ready` to `True`
+        //// upon `myLoD2hPushStm.fire`, allowing a little extra pipelining
+        //myLoD2hPushStm.ready
 
         //False
         //True
