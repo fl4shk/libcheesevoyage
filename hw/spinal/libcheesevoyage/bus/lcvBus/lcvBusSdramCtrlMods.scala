@@ -103,9 +103,15 @@ case class LcvBusSdramCtrlConfig(
   //burstLen: Int=2, // 32-bit
   useAltddioOut: Boolean=true,
   busSrcWidth: Int=2,
+  //optBusDataWidth64: Boolean=false,
   //busCfgAllowBurst: Boolean=false,
   //includeIoInitStm: Boolean=true,  // for MiSTer's framework
 ) {
+  //require(
+  //  busBurstKind == LcvBusBurstKind.Linear
+  //  || busBurstKind == LcvBusBurstKind.Circular
+  //)
+
   //--------
   // idea for later: change these to *parameters* of
   // `LcvBusSdramCtrlConfig`
@@ -116,7 +122,7 @@ case class LcvBusSdramCtrlConfig(
   def rowWidth = 13
   def colWidth = 10
 
-  def idleCntMax: Int = 5
+  //def idleCntMax: Int = 5
   //--------
   // old `busCfg`
   val busCfg = LcvBusConfig(
@@ -657,6 +663,19 @@ case class LcvBusSdramCtrlIo(
 //    io.bus <> myImpl.io.bus
 //  }
 //}
+
+case class LcvBusSdramCtrlNew(
+  cfg: LcvBusSdramCtrlConfig
+) extends Component {
+  def busCfg = cfg.busCfg
+
+  require(
+    busCfg.burstKind == LcvBusBurstKind.Linear
+    || busCfg.burstKind == LcvBusBurstKind.Circular
+  )
+
+  val io = LcvBusSdramCtrlIo(cfg=cfg)
+}
 
 //--------
 // old design!

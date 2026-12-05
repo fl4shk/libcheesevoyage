@@ -37796,6 +37796,22 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           myPort.wrByteEn := rLoH2dFlow.byteEn.asBits
         }
       }
+      lineAttrsRam.zipWithIndex.foreach{
+        case (item, ramIdx) => {
+          // FL4SHK NOTE:
+          // oops, looks like at first I forgot to mark the line as
+          // dirty upon a store miss!
+          def myPort = item.io.vec.last
+          myPort.rdEn := False
+          myPort.addr := convBusAddrToLineIdx(rLoH2dFlow.addr)
+          myPort.wrEn := (
+            !rPrefetchEtcInfo.fire
+            && (rPrefetchEtcInfo.ramIdx === ramIdx)
+            && rLoH2dFlow.isWrite
+          )
+          myPort.wrData.dirty := True
+        }
+      }
     }
     is (HiState.RECV_LINE_FROM_HI_BUS) {
       val myTempAddr = (
