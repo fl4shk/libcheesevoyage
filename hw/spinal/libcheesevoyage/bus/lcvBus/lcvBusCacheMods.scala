@@ -37056,18 +37056,55 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
               + myRamIdxMask
             )
           ) {
-            def myPort = lineWordRam(ramIdx).io.vec.last
-            myPort.rdEn := False
-            myPort.addr := convBusAddrToWordIdx(rLoH2dFlow.addr)
-            myPort.wrEn := True
-            myPort.wrData := rLoH2dFlow.data
-            myPort.wrByteEn := rLoH2dFlow.byteEn.asBits
+            def myLineWordRamPort = lineWordRam(ramIdx).io.vec.last
+            //myLineWordRamPort.rdEn := False
+            //myLineWordRamPort.addr := (
+            //  convBusAddrToWordIdx(rLoH2dFlow.addr)
+            //)
+            myLineWordRamPort.wrEn := True
+            //myLineWordRamPort.wrData := rLoH2dFlow.data
+            //myLineWordRamPort.wrByteEn := rLoH2dFlow.byteEn.asBits
+
+            def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.last
+            //myLineAttrsRamPort.rdEn := False
+            //myLineAttrsRamPort.addr := (
+            //  convBusAddrToLineIdx(rLoH2dFlow.addr)
+            //)
+            myLineAttrsRamPort.wrEn := True
+            //myLineAttrsRamPort.wrData
           }
         }
         default {
           rHiState := HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
         }
       }
+      for (ramIdx <- 0 until numWays) {
+        def myLineWordRamPort = lineWordRam(ramIdx).io.vec.last
+        myLineWordRamPort.rdEn := False
+        myLineWordRamPort.addr := (
+          convBusAddrToWordIdx(rLoH2dFlow.addr)
+        )
+        myLineWordRamPort.wrData := rLoH2dFlow.data
+        myLineWordRamPort.wrByteEn := rLoH2dFlow.byteEn.asBits
+
+        def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.last
+        myLineAttrsRamPort.rdEn := False
+        myLineAttrsRamPort.addr := (
+          convBusAddrToLineIdx(rLoH2dFlow.addr)
+        )
+
+        myLineAttrsRamPort.wrData.dirty := (
+          // NOTE:
+          // we can set `dirty` to a *constant* value of `True`
+          // because we only write to
+          // lineAttrsRam during completion of a *store*
+          True
+        )
+        myLineAttrsRamPort.wrData.tag := (
+          rLoH2dFlow.addr(loBusCacheCfg.tagRange)
+        )
+      }
+
       //rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.last
       rPrefetchEtcInfo.rdLineAttrs := (
         rdLineAttrs.last(rPrefetchEtcInfo.ramIdx)
@@ -37810,6 +37847,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
             && rLoH2dFlow.isWrite
           )
           myPort.wrData.dirty := True
+          myPort.wrData.tag := rLoH2dFlow.addr(loBusCacheCfg.tagRange)
         }
       }
     }
