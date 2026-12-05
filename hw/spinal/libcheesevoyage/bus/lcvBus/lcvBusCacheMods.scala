@@ -36079,9 +36079,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     )
 
     val rdLineAttrs = (
-      Vec.fill(numWays)(
+      //Vec.fill(numWays)(
         cloneOf(lineAttrsRam.head.io.vec.head.rdData)
-      )
+      //)
     )
   }
 
@@ -36938,7 +36938,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           )
           rPrefetchEtcInfo.cnt := rPrefetchEtcInfo.myCntMax
           rPrefetchEtcInfo.ramIdx := rSavedRamIdx
-          rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.head
+          //rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.head
         }
 
         is (M"00") {
@@ -37068,7 +37068,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
           rHiState := HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
         }
       }
-      rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.last
+      //rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.last
+      rPrefetchEtcInfo.rdLineAttrs := (
+        rdLineAttrs.last(rPrefetchEtcInfo.ramIdx)
+      )
 
       //switch (
       //  LcvOrR(haveHit.last)
@@ -37126,7 +37129,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //rSavedRdLineAttrsTag := (
       //  rdLineAttrs.last(rPrefetchEtcInfo.ramIdx).tag
       //)
-      rPrefetchEtcInfo.rdLineAttrs := rdLineAttrs.last
+      rPrefetchEtcInfo.rdLineAttrs := (
+        rdLineAttrs.last(
+          rPrefetchEtcInfo.ramIdx
+        )
+      )
 
       //switch (
       //  //rPrefetchEtcInfo.fire
@@ -37147,82 +37154,261 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     }
     is (HiState.CLEAR_LINE_WORD_VALID_VEC_ETC) {
       rSavedRdLineAttrsTag := (
-        rPrefetchEtcInfo.rdLineAttrs(rPrefetchEtcInfo.ramIdx).tag
+        //rPrefetchEtcInfo.rdLineAttrs(rPrefetchEtcInfo.ramIdx).tag
+        rPrefetchEtcInfo.rdLineAttrs.tag
       )
-      lineAttrsRam.zipWithIndex.foreach{
-        case (item, ramIdx) => {
-          def myOtherPort = item.io.vec.head
-          def myPort = item.io.vec.last
-          myPort.rdEn := False
+      //lineAttrsRam.zipWithIndex.foreach{
+      //  case (item, ramIdx) => {
+      //    def myOtherLineAttrsRamPort = item.io.vec.head
+      //    def myLineAttrsRamPort = item.io.vec.last
+      //    myLineAttrsRamPort.rdEn := False
 
-          val mySharedCond = (
-            (
-              !(
-                (
-                  //// Check for a write conflict between the ports!
-                  //// This should only be relevant for a store hit,
-                  //// which should hopefully only happen *once*
-                  //// before the line is evicted.
-                  //myOtherPort.wrEn
-                  //&& 
-                  (
-                    //(
-                    //  myOtherPort.rdEn
-                    //  || myOtherPort.wrEn
-                    //)
-                    //&&
-                    myOtherPort.addr === myPort.addr
-                  )
-                  || (
-                    //(
-                    //  RegNext(myOtherPort.rdEn)
-                    //  || RegNext(myOtherPort.wrEn)
-                    //)
-                    //&& 
-                    RegNext(myOtherPort.addr) === myPort.addr
-                  )
-                )
-              )
-              || !rPrefetchEtcInfo.fire
+      //    val myPartialSharedCond = (
+      //      !(
+      //        (
+      //          //// Check for a write conflict between the ports!
+      //          //// This should only be relevant for a store hit,
+      //          //// which should hopefully only happen *once*
+      //          //// before the line is evicted.
+      //          //myOtherLineAttrsRamPort.wrEn
+      //          //&& 
+      //          (
+      //            //(
+      //            //  myOtherLineAttrsRamPort.rdEn
+      //            //  || myOtherLineAttrsRamPort.wrEn
+      //            //)
+      //            //&&
+      //            myOtherLineAttrsRamPort.addr
+      //            //=== myLineAttrsRamPort.addr
+      //            === convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+      //          )
+      //          || (
+      //            //(
+      //            //  RegNext(myOtherLineAttrsRamPort.rdEn)
+      //            //  || RegNext(myOtherLineAttrsRamPort.wrEn)
+      //            //)
+      //            //&& 
+      //            //RegNext(myOtherLineAttrsRamPort.addr)
+      //            //=== myLineAttrsRamPort.addr
+      //            RegNext(
+      //              myOtherLineAttrsRamPort.addr
+      //              //=== myLineAttrsRamPort.addr
+      //              === convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+      //            )
+      //          )
+      //        )
+      //      )
+      //    )
+
+      //    val mySharedCond = (
+      //      (
+      //        myPartialSharedCond
+      //        || !rPrefetchEtcInfo.fire
+      //      )
+      //      && rPrefetchEtcInfo.ramIdx === ramIdx
+      //    )
+
+      //    //when (mySharedCond) {
+      //    //  myLineAttrsRamPort.wrEn := True
+      //    //}
+      //    myLineAttrsRamPort.wrEn := mySharedCond
+
+      //    //switch (
+      //    //  mySharedCond
+      //    //  //## rdLineAttrs.last(ramIdx).dirty
+      //    //  ## rPrefetchEtcInfo.rdLineAttrs(ramIdx).dirty
+      //    //) {
+      //    //  is (M"11") {
+      //    //    rHiState := (
+      //    //      HiState.SEND_LINE_TO_HI_BUS_PIPE_1
+      //    //      //HiState.SEND_LINE_TO_HI_BUS
+      //    //    )
+      //    //  }
+      //    //  is (M"10") {
+      //    //    rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
+      //    //  }
+      //    //  default {
+      //    //  }
+      //    //}
+
+      //    //switch (
+      //    //  //mySharedCond
+      //    //  //## rdLineAttrs.last(ramIdx).dirty
+      //    //  ## (
+      //    //    myPartialSharedCond
+      //    //    && rPrefetchEtcInfo.ramIdx === ramIdx
+      //    //  )
+      //    //  ## rPrefetchEtcInfo.rdLineAttrs(ramIdx).dirty
+      //    //) {
+      //    //  is (M"11") {
+      //    //    rHiState := (
+      //    //      HiState.SEND_LINE_TO_HI_BUS_PIPE_1
+      //    //      //HiState.SEND_LINE_TO_HI_BUS
+      //    //    )
+      //    //  }
+      //    //  is (M"10") {
+      //    //    rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
+      //    //  }
+      //    //  default {
+      //    //  }
+      //    //}
+
+      //    //myLineAttrsRamPort.wrData.valid := 0x0
+      //    def myLineWordValidRamPort = (
+      //      lineWordValidRam(ramIdx).io.vec.last
+      //    )
+      //    myLineWordValidRamPort.wrEn := mySharedCond
+      //    myLineWordValidRamPort.wrData := 0x0
+      //  }
+      //}
+
+      val myPartialSharedCond = Vec(
+        //!(
+        //  (
+        //    //// Check for a write conflict between the ports!
+        //    //// This should only be relevant for a store hit,
+        //    //// which should hopefully only happen *once*
+        //    //// before the line is evicted.
+        //    //myOtherLineAttrsRamPort.wrEn
+        //    //&& 
+        //    (
+        //      //(
+        //      //  myOtherLineAttrsRamPort.rdEn
+        //      //  || myOtherLineAttrsRamPort.wrEn
+        //      //)
+        //      //&&
+        //      myOtherLineAttrsRamPort.addr
+        //      //=== myLineAttrsRamPort.addr
+        //      === convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+        //    )
+        //    || (
+        //      //(
+        //      //  RegNext(myOtherLineAttrsRamPort.rdEn)
+        //      //  || RegNext(myOtherLineAttrsRamPort.wrEn)
+        //      //)
+        //      //&& 
+        //      //RegNext(myOtherLineAttrsRamPort.addr)
+        //      //=== myLineAttrsRamPort.addr
+        //      RegNext(
+        //        myOtherLineAttrsRamPort.addr
+        //        //=== myLineAttrsRamPort.addr
+        //        === convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
+        //      )
+        //    )
+        //  )
+        //)
+        lineAttrsRam.zipWithIndex.map{
+          case (item, ramIdx) => {
+            def myOtherPort = item.io.vec.head
+            def myPort = item.io.vec.last
+            val myLineIdx = (
+              convBusAddrToLineIdx(rPrefetchEtcInfo.fullAddr)
             )
-            && rPrefetchEtcInfo.ramIdx === ramIdx
+
+            !(
+              (myOtherPort.addr === myLineIdx)
+              || (
+                RegNext(myOtherPort.addr === myLineIdx)
+              )
+            )
+          }
+        }
+      )
+
+      //val mySharedCond = (
+      //  (
+      //    myPartialSharedCond
+      //    || !rPrefetchEtcInfo.fire
+      //  )
+      //  && rPrefetchEtcInfo.ramIdx === ramIdx
+      //)
+
+      switch (
+        rPrefetchEtcInfo.fire
+        ## rPrefetchEtcInfo.rdLineAttrs.dirty
+        ## rPrefetchEtcInfo.ramIdx
+      ) {
+        for (ramIdx <- 0 until numWays) {
+          def myLineAttrsRamPort = (
+            lineAttrsRam(ramIdx).io.vec.last
+          )
+          
+          def myLineWordValidRamPort = (
+            lineWordValidRam(ramIdx).io.vec.last
           )
 
-          //when (mySharedCond) {
-          //  myPort.wrEn := True
-          //}
-          myPort.wrEn := mySharedCond
+          for (prefetchValidIdx <- 0 until 2) {
+            for (attrsDirtyIdx <- 0 until 2) {
+              is (
+                (
+                  (
+                    (prefetchValidIdx << 1)
+                    | attrsDirtyIdx
+                  ) << rPrefetchEtcInfo.ramIdx.getWidth
+                )
+                | ramIdx
+              ) {
+                val mySharedCond = (
+                  //True
+                  if (prefetchValidIdx == 0) (
+                    myPartialSharedCond(ramIdx)
+                  ) else ( // if (prefetchValidIdx == 1)
+                    myPartialSharedCond(ramIdx)
+                  )
+                )
 
-          switch (
-            mySharedCond
-            //## rdLineAttrs.last(ramIdx).dirty
-            ## rPrefetchEtcInfo.rdLineAttrs(ramIdx).dirty
-          ) {
-            is (M"11") {
-              rHiState := (
-                HiState.SEND_LINE_TO_HI_BUS_PIPE_1
-                //HiState.SEND_LINE_TO_HI_BUS
-              )
-            }
-            is (M"10") {
-              rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
-            }
-            default {
+                myLineAttrsRamPort.wrEn := (
+                  mySharedCond
+                )
+
+                myLineWordValidRamPort.wrEn := (
+                  mySharedCond
+                )
+                if (prefetchValidIdx == 0) {
+                  if (attrsDirtyIdx == 1) {
+                    rHiState := HiState.SEND_LINE_TO_HI_BUS_PIPE_1
+                  } else { // if (attrsDirtyIdx == 0)
+                    rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
+                  }
+                } else { // if (prefetchValidIdx == 1)
+                  when (mySharedCond) {
+                    if (attrsDirtyIdx == 1) {
+                      rHiState := HiState.SEND_LINE_TO_HI_BUS_PIPE_1
+                    } else { // if (attrsDirtyIdx == 0)
+                      rHiState := HiState.RECV_LINE_FROM_HI_BUS_PIPE_1
+                    }
+                  } otherwise {
+                    rHiState := HiState.IDLE
+                  }
+                }
+                //myLineWordValidRamPort.wrData := 0x0
+              }
             }
           }
-
-          //myPort.wrData.valid := 0x0
+        }
+        //default {
+        //}
+      }
+      lineAttrsRam.zipWithIndex.map{
+        case (item, ramIdx) => {
+          item.io.vec.last.rdEn := False
         }
       }
       lineWordValidRam.zipWithIndex.foreach{
         case (item, ramIdx) => {
-          def myPort = item.io.vec.last
-          myPort.wrEn := (
-            rPrefetchEtcInfo.ramIdx === ramIdx
-          )
-          myPort.wrData := 0x0
+          item.io.vec.last.wrData := 0x0
         }
       }
+
+      //lineWordValidRam.zipWithIndex.foreach{
+      //  case (item, ramIdx) => {
+      //    def myPort = item.io.vec.last
+      //    myPort.wrEn := (
+      //      rPrefetchEtcInfo.ramIdx === ramIdx
+      //    )
+      //    myPort.wrData := 0x0
+      //  }
+      //}
     }
     is (HiState.SEND_LINE_TO_HI_BUS_PIPE_1) {
       //val myTempAddr = (
