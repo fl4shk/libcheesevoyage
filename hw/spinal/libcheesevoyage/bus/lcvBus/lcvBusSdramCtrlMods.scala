@@ -2771,7 +2771,7 @@ case class LcvBusSdramCtrl(
             log2Up(cfg.burstLen) - 1
             downto 0
           )
-          === cfg.casLatency._2 + 1
+          === cfg.casLatency._2 + 2//1
         )
       ) {
         rTempAddr.last(
