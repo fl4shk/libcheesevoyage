@@ -2759,31 +2759,31 @@ case class LcvBusSdramCtrl(
       //  )
       //}
 
-      when (
-        RegNext(
-          !rState.asBits(
-            State.SEND_READ_0.position
-          ),
-          init=False
-        )
-        && (
-          rRdCasLatencyCnt.last(
-            log2Up(cfg.burstLen) - 1
-            downto 0
-          )
-          === cfg.casLatency._2 + 2//1
-        )
-      ) {
-        rTempAddr.last(
-          myAlignedColumnSliceRangeHi._1
-          downto myAlignedColumnSliceRangeHi._2
-        ) := (
-          rTempAddr.last(
-            myAlignedColumnSliceRangeHi._1
-            downto myAlignedColumnSliceRangeHi._2
-          ) + 1
-        )
-      }
+      //when (
+      //  RegNext(
+      //    !rState.asBits(
+      //      State.SEND_READ_0.position
+      //    ),
+      //    init=False
+      //  )
+      //  && (
+      //    rRdCasLatencyCnt.last(
+      //      log2Up(cfg.burstLen) - 1
+      //      downto 0
+      //    )
+      //    === cfg.casLatency._2 + 2//1
+      //  )
+      //) {
+      //  rTempAddr.last(
+      //    myAlignedColumnSliceRangeHi._1
+      //    downto myAlignedColumnSliceRangeHi._2
+      //  ) := (
+      //    rTempAddr.last(
+      //      myAlignedColumnSliceRangeHi._1
+      //      downto myAlignedColumnSliceRangeHi._2
+      //    ) + 1
+      //  )
+      //}
 
       when (
         RegNext(
@@ -2805,6 +2805,16 @@ case class LcvBusSdramCtrl(
         //)
         && !rBusBurstOuterCnt.msb
       ) {
+        rTempAddr.last(
+          myAlignedColumnSliceRangeHi._1
+          downto myAlignedColumnSliceRangeHi._2
+        ) := (
+          rTempAddr.last(
+            myAlignedColumnSliceRangeHi._1
+            downto myAlignedColumnSliceRangeHi._2
+          ) + 1
+        )
+
         rBusBurstOuterCnt := rBusBurstOuterCnt - 1
         // start a new, pipelined READ command!
         io.sdram.sendCmdRead(
