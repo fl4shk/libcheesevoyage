@@ -2801,9 +2801,9 @@ case class LcvBusSdramCtrl(
         (
           RegNext(
             (
-              !rState.asBits(
+              fell(rState.asBits(
                 State.SEND_READ_0.position
-              )
+              ))
               || !stable(
                 rBusBurstOuterCnt
               )
