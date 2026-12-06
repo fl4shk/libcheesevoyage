@@ -1509,8 +1509,8 @@ case class LcvBusSdramCtrl(
       cfg.busCfg.maxBurstSizeMinus1 + 1
     ),
     latency=(
-      2
-      //0
+      //2
+      0
       //1
     ),
     forFMax=(
@@ -1537,8 +1537,8 @@ case class LcvBusSdramCtrl(
       cfg.busCfg.maxBurstSizeMinus1 + 1
     ),
     latency=(
-      2
-      //0
+      //2
+      0
       //1
     ),
     forFMax=(
