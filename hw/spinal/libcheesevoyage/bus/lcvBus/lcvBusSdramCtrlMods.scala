@@ -2786,6 +2786,44 @@ case class LcvBusSdramCtrl(
       //}
 
       when (
+        //RegNext(
+        //  rose(
+        //    
+        //  )
+        //)
+        //RegNext(
+        //  !rState.asBits(
+        //    State.SEND_READ_0.position
+        //  ),
+        //  init=False
+        //)
+        //|| 
+        (
+          RegNext(
+            (
+              !rState.asBits(
+                State.SEND_READ_0.position
+              )
+              || !stable(
+                rBusBurstOuterCnt
+              )
+            ),
+            init=False
+          )
+        )
+      ) {
+        rTempAddr.last(
+          myAlignedColumnSliceRangeHi._1
+          downto myAlignedColumnSliceRangeHi._2
+        ) := (
+          rTempAddr.last(
+            myAlignedColumnSliceRangeHi._1
+            downto myAlignedColumnSliceRangeHi._2
+          ) + 1
+        )
+      }
+
+      when (
         RegNext(
           !rState.asBits(
             State.SEND_READ_0.position
@@ -2805,15 +2843,15 @@ case class LcvBusSdramCtrl(
         //)
         && !rBusBurstOuterCnt.msb
       ) {
-        rTempAddr.last(
-          myAlignedColumnSliceRangeHi._1
-          downto myAlignedColumnSliceRangeHi._2
-        ) := (
-          rTempAddr.last(
-            myAlignedColumnSliceRangeHi._1
-            downto myAlignedColumnSliceRangeHi._2
-          ) + 1
-        )
+        //rTempAddr.last(
+        //  myAlignedColumnSliceRangeHi._1
+        //  downto myAlignedColumnSliceRangeHi._2
+        //) := (
+        //  rTempAddr.last(
+        //    myAlignedColumnSliceRangeHi._1
+        //    downto myAlignedColumnSliceRangeHi._2
+        //  ) + 1
+        //)
 
         rBusBurstOuterCnt := rBusBurstOuterCnt - 1
         // start a new, pipelined READ command!
