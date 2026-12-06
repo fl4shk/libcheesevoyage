@@ -36660,6 +36660,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         //|| 
         rLoH2dFlow.isWrite
       )
+      myLoD2hPushStm.busPayload.src := rLoH2dFlow.src
+
       rLoIdleModeIsStore := rLoH2dFlow.isWrite
 
       when (myLoD2hPushStm.fire) {
@@ -36733,6 +36735,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
               lineWordValidRam(ramIdx).io.vec.head
             )
             myLoD2hPushStm.busPayload.data := rdLineWord.head(ramIdx)
+            myLoD2hPushStm.busPayload.src := rLoH2dFlow.src
 
             //when (
             //  !myLineWordValidRamPort.rdData
@@ -36899,8 +36902,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   extends SpinalEnum(defaultEncoding=binaryOneHot) {
     val
       IDLE,
-      READ_RAMS_ETC_PIPE_1,
+      //READ_RAMS_ETC_PIPE_1,
+      MISS_READ_RAMS_ETC_PIPE_1,
       MISS_READ_RAMS_ETC,
+      PREFETCH_READ_RAMS_ETC_PIPE_1,
       PREFETCH_READ_RAMS_ETC,
       CLEAR_LINE_WORD_VALID_VEC_ETC,
       SEND_LINE_TO_HI_BUS_PIPE_1,
@@ -36929,8 +36934,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       ) {
         is (M"1-") {
           rHiState := (
-            HiState.READ_RAMS_ETC_PIPE_1
+            //HiState.READ_RAMS_ETC_PIPE_1
             //HiState.CLEAR_LINE_WORD_VALID_VEC_ETC
+            HiState.MISS_READ_RAMS_ETC_PIPE_1
           )
           rPrefetchEtcInfo.valid := False
           rPrefetchEtcInfo.baseAddr := (
@@ -36942,7 +36948,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
 
         is (M"00") {
-          rHiState := HiState.READ_RAMS_ETC_PIPE_1
+          rHiState := (
+            //HiState.READ_RAMS_ETC_PIPE_1
+            HiState.PREFETCH_READ_RAMS_ETC_PIPE_1
+          )
           rPrefetchEtcInfo.valid := True
           rPrefetchEtcInfo.baseAddr := rPrefetchEtcInfo.baseAddr + 1
           rPrefetchEtcInfo.cnt := rPrefetchEtcInfo.cnt - 1
@@ -36969,7 +36978,71 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         }
       }
     }
-    is (HiState.READ_RAMS_ETC_PIPE_1) {
+    //is (HiState.READ_RAMS_ETC_PIPE_1) {
+    //  lineWordRam.foreach{item => {
+    //    def myPort = item.io.vec.last
+    //    myPort.rdEn := True
+    //    myPort.addr := convBusAddrToWordIdx(rLoH2dFlow.addr)
+    //    myPort.wrEn := False
+    //  }}
+
+    //  lineAttrsRam.foreach{item => {
+    //    def myPort = item.io.vec.last
+    //    myPort.rdEn := True
+    //    myPort.wrEn := False
+    //  }}
+
+    //  lineWordValidRam.foreach{item => {
+    //    def myPort = item.io.vec.last
+    //    myPort.rdEn := True
+    //    myPort.wrEn := False
+    //  }}
+
+    //  //when (
+    //  //  !rPrefetchEtcInfo.fire
+    //  //) {
+    //  //  rHiState := HiState.MISS_READ_RAMS_ETC
+    //  //} otherwise {
+    //  //  rHiState := HiState.PREFETCH_READ_RAMS_ETC
+    //  //}
+
+    //  switch (
+    //    rPrefetchEtcInfo.fire
+    //    ## rPrefetchEtcInfo.ramIdx
+    //  ) {
+    //    for (ramIdx <- 0 until numWays) {
+    //      is (
+    //        (1 << rPrefetchEtcInfo.ramIdx.getWidth)
+    //        | ramIdx
+    //      ) {
+    //        when (
+    //          !(
+    //            lineAttrsRam(ramIdx).io.vec.head.wrEn
+    //            && (
+    //              lineAttrsRam(ramIdx).io.vec.head.addr
+    //              === lineAttrsRam(ramIdx).io.vec.last.addr
+    //            )
+    //          )
+    //        ) {
+    //          rHiState := HiState.PREFETCH_READ_RAMS_ETC
+    //        }
+    //      }
+    //    }
+    //    //is (
+    //    //  MaskedLiteral(
+    //    //    "0"
+    //    //    + ("-" * numWays)
+    //    //  )
+    //    //) {
+    //    //}
+    //    default {
+    //      rHiState := HiState.MISS_READ_RAMS_ETC
+    //    }
+    //  }
+
+    //  //rHiState := HiState.READ_ATTRS
+    //}
+    is (HiState.MISS_READ_RAMS_ETC_PIPE_1) {
       lineWordRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
@@ -36980,12 +37053,14 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       lineAttrsRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
+        myPort.addr := convBusAddrToLineIdx(rLoH2dFlow.addr)
         myPort.wrEn := False
       }}
 
       lineWordValidRam.foreach{item => {
         def myPort = item.io.vec.last
         myPort.rdEn := True
+        myPort.addr := convBusAddrToLineIdx(rLoH2dFlow.addr)
         myPort.wrEn := False
       }}
 
@@ -36997,39 +37072,41 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //  rHiState := HiState.PREFETCH_READ_RAMS_ETC
       //}
 
-      switch (
-        rPrefetchEtcInfo.fire
-        ## rPrefetchEtcInfo.ramIdx
-      ) {
-        for (ramIdx <- 0 until numWays) {
-          is (
-            (1 << rPrefetchEtcInfo.ramIdx.getWidth)
-            | ramIdx
-          ) {
-            when (
-              !(
-                lineAttrsRam(ramIdx).io.vec.head.wrEn
-                && (
-                  lineAttrsRam(ramIdx).io.vec.head.addr
-                  === lineAttrsRam(ramIdx).io.vec.last.addr
-                )
-              )
-            ) {
-              rHiState := HiState.PREFETCH_READ_RAMS_ETC
-            }
-          }
-        }
-        //is (
-        //  MaskedLiteral(
-        //    "0"
-        //    + ("-" * numWays)
-        //  )
-        //) {
-        //}
-        default {
-          rHiState := HiState.MISS_READ_RAMS_ETC
-        }
-      }
+      //switch (
+      //  rPrefetchEtcInfo.fire
+      //  ## rPrefetchEtcInfo.ramIdx
+      //) {
+      //  for (ramIdx <- 0 until numWays) {
+      //    is (
+      //      (1 << rPrefetchEtcInfo.ramIdx.getWidth)
+      //      | ramIdx
+      //    ) {
+      //      when (
+      //        !(
+      //          lineAttrsRam(ramIdx).io.vec.head.wrEn
+      //          && (
+      //            lineAttrsRam(ramIdx).io.vec.head.addr
+      //            === lineAttrsRam(ramIdx).io.vec.last.addr
+      //          )
+      //        )
+      //      ) {
+      //        rHiState := HiState.PREFETCH_READ_RAMS_ETC
+      //      }
+      //    }
+      //  }
+      //  //is (
+      //  //  MaskedLiteral(
+      //  //    "0"
+      //  //    + ("-" * numWays)
+      //  //  )
+      //  //) {
+      //  //}
+      //  default {
+      //    rHiState := HiState.MISS_READ_RAMS_ETC
+      //  }
+      //}
+
+      rHiState := HiState.MISS_READ_RAMS_ETC
 
       //rHiState := HiState.READ_ATTRS
     }
@@ -37116,6 +37193,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //) {
       //  myLoD2hPushStm.busPayload.data := 
       //}
+
+      myLoD2hPushStm.busPayload.src := rLoH2dFlow.src
       myLoD2hPushStm.valid := (
         LcvOrR(haveHit.last)
       )
@@ -37125,6 +37204,72 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         rLoInMissStall := False
         rHiState := HiState.IDLE
       }
+    }
+    is (HiState.PREFETCH_READ_RAMS_ETC_PIPE_1) {
+      lineWordRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.addr := convBusAddrToWordIdx(rLoH2dFlow.addr)
+        myPort.wrEn := False
+      }}
+
+      lineAttrsRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.wrEn := False
+      }}
+
+      lineWordValidRam.foreach{item => {
+        def myPort = item.io.vec.last
+        myPort.rdEn := True
+        myPort.wrEn := False
+      }}
+
+      //when (
+      //  !rPrefetchEtcInfo.fire
+      //) {
+      //  rHiState := HiState.MISS_READ_RAMS_ETC
+      //} otherwise {
+      //  rHiState := HiState.PREFETCH_READ_RAMS_ETC
+      //}
+
+      switch (
+        //rPrefetchEtcInfo.fire
+        //## 
+        rPrefetchEtcInfo.ramIdx
+      ) {
+        for (ramIdx <- 0 until numWays) {
+          is (
+            //(1 << rPrefetchEtcInfo.ramIdx.getWidth)
+            //| 
+            ramIdx
+          ) {
+            when (
+              !(
+                lineAttrsRam(ramIdx).io.vec.head.wrEn
+                && (
+                  lineAttrsRam(ramIdx).io.vec.head.addr
+                  === lineAttrsRam(ramIdx).io.vec.last.addr
+                )
+              )
+            ) {
+              rHiState := HiState.PREFETCH_READ_RAMS_ETC
+            }
+          }
+        }
+        //is (
+        //  MaskedLiteral(
+        //    "0"
+        //    + ("-" * numWays)
+        //  )
+        //) {
+        //}
+        default {
+          //rHiState := HiState.MISS_READ_RAMS_ETC
+        }
+      }
+
+      //rHiState := HiState.READ_ATTRS
     }
     is (HiState.PREFETCH_READ_RAMS_ETC) {
       //rSavedRdLineAttrsTag := myRdLineAttrs.tag
@@ -37996,6 +38141,7 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         rose(rSeenHiD2hReqWord)
       ) {
         myLoD2hPushStm.busPayload.data := RegNext(myHiD2hStm.data)
+        myLoD2hPushStm.busPayload.src := rLoH2dFlow.src
       }
 
       when (
