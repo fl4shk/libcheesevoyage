@@ -1722,25 +1722,48 @@ case class LcvBusSdramCtrl(
   )
 
   def myRdCasLatencyCntNumCycles = (
-    cfg.casLatency._2
-    + cfg.burstLen
-    + 1
-    //+ 1
+    (
+      cfg.casLatency._2
+      + cfg.burstLen
+      + 1
+      //+ 1
+    ),
+    (
+      cfg.casLatency._2
+      //+ cfg.burstLen
+      + (
+        // convert to 16-bit words
+        cfg.busCfg.burstCntMaxNumBytes >> 1
+      )
+      + 1
+    )
   )
 
-  def myMidBurstRdCasLatencyCntNumCycles = (
-    //cfg.casLatency._2
-    + cfg.burstLen
-    + 1
-    //+ 1
-  )
+  //def myMidBurstRdCasLatencyCntNumCycles = (
+  //  //cfg.casLatency._2
+  //  + cfg.burstLen
+  //  + 1
+  //  //+ 1
+  //)
 
   val rRdCasLatencyCnt = (
-    Reg(SInt((log2Up(myRdCasLatencyCntNumCycles) + 3) bits))
-    init(
-      myRdCasLatencyCntNumCycles - 1
-      //cfg.casLatency._2 - 1
-      //- 1
+    Vec(
+      (
+        Reg(SInt((log2Up(myRdCasLatencyCntNumCycles._1) + 3) bits))
+        init(
+          myRdCasLatencyCntNumCycles._1 - 1
+          //cfg.casLatency._2 - 1
+          //- 1
+        )
+      ),
+      (
+        Reg(SInt((log2Up(myRdCasLatencyCntNumCycles._2) + 3) bits))
+        init(
+          myRdCasLatencyCntNumCycles._2 - 1
+          //cfg.casLatency._2 - 1
+          //- 1
+        )
+      )
     )
   )
   val rChipBurstCnt = (
@@ -1873,7 +1896,7 @@ case class LcvBusSdramCtrl(
       /* 0020000 */ SEND_ACTIVE,
       /* 0040000 */ ACTIVE_POST_NOPS,
       /* 0080000 */ PRE_READ_WRITE,
-      /* 0100000 */ MID_BURST_PRE_READ_WRITE,
+      /* 0100000 */ MID_BURST_PRE_WRITE,
       /* 0200000 */ SEND_READ_0,
       /* 0400000 */ SEND_READ_N,
       /* 0800000 */ READ_POST_NOPS,
@@ -2518,43 +2541,46 @@ case class LcvBusSdramCtrl(
       //  ).asSInt
       //)
     }
-    is (State.MID_BURST_PRE_READ_WRITE) {
+    is (State.MID_BURST_PRE_WRITE) {
       io.sdram.sendCmdNop()
       rStartBusBurst := False
       when (!rBusBurstOuterCnt.msb) {
         rBusBurstOuterCnt := rBusBurstOuterCnt - 1
       }
-      when (!rSavedH2dSendData.isWrite) {
-        rState := State.SEND_READ_0
-        rChipBurstWithoutBusBurstCnt.head := (
-          (
-            rTempAddr.head(
-              myAlignedColumnSliceRangeLo._1
-              downto myAlignedColumnSliceRangeLo._2
-            ).resize(
-              rChipBurstWithoutBusBurstCnt.head.getWidth
-            ) + (
-              cfg.casLatency._2 //- 2
-              + 2 //1
-            )
-          ).asSInt
-        )
-        rChipBurstWithoutBusBurstCnt.last := (
-          (
-            rTempAddr.head(
-              myAlignedColumnSliceRangeLo._1
-              downto myAlignedColumnSliceRangeLo._2
-            ).resize(
-              rChipBurstWithoutBusBurstCnt.last.getWidth
-            ) + (
-              cfg.casLatency._2
-              + 3 //2
-              //+ 1
-              //- 3
-            )
-          ).asSInt
-        )
-      } otherwise {
+      //when (!rSavedH2dSendData.isWrite) {
+      //  rState := (
+      //    State.SEND_READ_0
+      //    //State.SEND_READ_N
+      //  )
+      //  rChipBurstWithoutBusBurstCnt.head := (
+      //    (
+      //      rTempAddr.head(
+      //        myAlignedColumnSliceRangeLo._1
+      //        downto myAlignedColumnSliceRangeLo._2
+      //      ).resize(
+      //        rChipBurstWithoutBusBurstCnt.head.getWidth
+      //      ) + (
+      //        cfg.casLatency._2 //- 2
+      //        + 2 //1
+      //      )
+      //    ).asSInt
+      //  )
+      //  rChipBurstWithoutBusBurstCnt.last := (
+      //    (
+      //      rTempAddr.head(
+      //        myAlignedColumnSliceRangeLo._1
+      //        downto myAlignedColumnSliceRangeLo._2
+      //      ).resize(
+      //        rChipBurstWithoutBusBurstCnt.last.getWidth
+      //      ) + (
+      //        cfg.casLatency._2
+      //        + 3 //2
+      //        //+ 1
+      //        //- 3
+      //      )
+      //    ).asSInt
+      //  )
+      //} otherwise {
         //when (!rBusBurstOuterCnt.msb) {
         //  rH2dFifoPopReady := True
         //}
@@ -2584,7 +2610,7 @@ case class LcvBusSdramCtrl(
             ) + 1 //- 3
           ).asSInt
         )
-      }
+      //}
     }
     is (State.SEND_READ_0) {
       rH2dFifoPopReady := False
@@ -2602,19 +2628,23 @@ case class LcvBusSdramCtrl(
       //rState := State.READ_POST_NOPS
       rState := State.SEND_READ_N
 
-      when (
-        rStartBusBurst
-        && rHaveBurst
-      ) {
-        rRdCasLatencyCnt := (
+      //when (
+      //  rStartBusBurst
+      //  && rHaveBurst
+      //) {
+        rRdCasLatencyCnt.head := (
           //cfg.casLatency._2 - 1
-          myRdCasLatencyCntNumCycles - 1
+          myRdCasLatencyCntNumCycles._1 - 1
         )
-      } otherwise {
-        rRdCasLatencyCnt := (
-          myMidBurstRdCasLatencyCntNumCycles
+        rRdCasLatencyCnt.last := (
+          //cfg.casLatency._2 - 1
+          myRdCasLatencyCntNumCycles._2 - 1
         )
-      }
+      //} otherwise {
+      //  rRdCasLatencyCnt := (
+      //    myMidBurstRdCasLatencyCntNumCycles
+      //  )
+      //}
       //rRdNopWaitCnt := myRdNopWaitCntNumCycles
 
       rD2hFifoPushValid := False//True
@@ -2631,94 +2661,111 @@ case class LcvBusSdramCtrl(
       //rChipBurstCnt := cfg.burstLen - 2
     }
     is (State.SEND_READ_N) {
-      io.sdram.sendCmdRead(
-        bank=rTempAddr.head(myBankSliceRange),
-        column=rTempAddr.last(myColumnSliceRange),
-        autoPrecharge=(
-          //True
-          False
-        ),
-        someDqTriState=rDqTriState,
-        firstRead=false,
-      )
-      rD2hFifoPushValid := False
-      //val nextD2hValid = Bool()
-      //nextD2hValid := False
+      //io.sdram.sendCmdRead(
+      //  bank=rTempAddr.head(myBankSliceRange),
+      //  column=rTempAddr.last(myColumnSliceRange),
+      //  autoPrecharge=(
+      //    //True
+      //    False
+      //  ),
+      //  someDqTriState=rDqTriState,
+      //  firstRead=false,
+      //)
 
-      //when (!rRdCasLatencyCnt.msb) {
-      //  rRdCasLatencyCnt := rRdCasLatencyCnt - 1
-      //  when (rHaveBurst) {
-      //    when (rRdCasLatencyCnt(0) === False) {
-      //      nextD2hValid := (
-      //        rRdCasLatencyCnt.asUInt <= cfg.burstLen - 1//* 2
-      //      )
-      //      when (nextD2hValid && !rD2hSendData.burstFirst) {
-      //        rD2hSendData.burstCnt := rD2hSendData.burstCnt - 1
-      //      }
-      //      rD2hFifoPushValid := nextD2hValid
-      //      rD2hSendData.data(31 downto 16) := (
-      //        RegNext(
-      //          //rDqTriState.read
-      //          io.sdram.dq,
-      //          //init=io.sdram.dq.getZero,
-      //        )
-      //      )
-      //    } elsewhen (
-      //      rRdCasLatencyCnt(0) === True
-      //    ) {
-      //      when (rD2hFifoPushValid) {
-      //        rD2hSendData.burstFirst := False
-      //      }
-      //      rD2hSendData.data(15 downto 0) := (
-      //        //rDqTriState.read
+      //when (
+      //  !rRdCasLatencyCnt.msb
+      //  && !rBusBurstOuterCnt.msb
+      //) {
+      //  // send NOPs in this case
+      //  io.sdram.sendCmdRead(
+      //    bank=rTempAddr.head(myBankSliceRange),
+      //    column=rTempAddr.last(myColumnSliceRange),
+      //    autoPrecharge=(
+      //      //True
+      //      False
+      //    ),
+      //    someDqTriState=rDqTriState,
+      //    firstRead=false,
+      //  )
+      //} otherwise {
+      //  // start a new, pipelined READ command!
+      //  io.sdram.sendCmdRead(
+      //    bank=rTempAddr.head(myBankSliceRange),
+      //    column=rTempAddr.last(myColumnSliceRange),
+      //    autoPrecharge=(
+      //      //True
+      //      //rBusBurstOuterCnt.msb
+      //      False
+      //    ),
+      //    someDqTriState=rDqTriState,
+      //    firstRead=true,
+      //  )
+      //}
 
-      //        RegNext(
-      //          //rDqTriState.read
-      //          io.sdram.dq,
-      //          //init=io.sdram.dq.getZero,
-      //        )
-      //      )
-      //    }
-      //    when (
-      //      //rRdCasLatencyCnt === 0
-      //      !LcvOrR(rRdCasLatencyCnt)
-      //      && rBusBurstOuterCnt.msb
-      //    ) {
-      //      rD2hSendData.burstLast := True
-      //    }
-      //  } otherwise { // when (!rHaveBurst)
-      //    switch (
-      //      fell(LcvOrR(rChipBurstWithoutBusBurstCnt.head))
-      //      ## fell(LcvOrR(rChipBurstWithoutBusBurstCnt.last))
-      //    ) {
-      //      is (B"10") {
-      //        rD2hSendData.data(15 downto 0) := (
-      //          RegNext(io.sdram.dq)
-      //        )
-      //      }
-      //      is (B"01") {
-      //        rD2hSendData.data(31 downto 16) := (
-      //          RegNext(io.sdram.dq)
-      //        )
-      //        nextD2hValid := True
-      //      }
-      //      default {
-      //      }
-      //    }
-      //    rD2hFifoPushValid := (
-      //      nextD2hValid
-      //    )
-      //  }
-      //} otherwise { // when (rRdCasLatencyCnt.msb)
-      //  rD2hFifoPushValid := False
-      //  rState := State.READ_POST_NOPS
+      //--------
+      //when (
+      //  rRdCasLatencyCnt === cfg.casLatency._2
+      //  && !rBusBurstOuterCnt.msb
+      //) {
+      //} otherwise {
+      //}
+
+      //when (
+      //  rRdCasLatencyCnt.head.msb
+      //  && !rBusBurstOuterCnt.msb
+      //) {
+      //  rRdCasLatencyCnt.head := myMidBurstRdCasLatencyCntNumCycles - 1
+      //  rBusBurstOuterCnt := rBusBurstOuterCnt - 1
+      //}
+
+      //when (
+      //  rRdCasLatencyCnt.head.msb
+      //) {
+      //  rTempAddr.last(
+      //    myAlignedColumnSliceRangeHi._1
+      //    downto myAlignedColumnSliceRangeHi._2
+      //  ) := (
+      //    rTempAddr.last(
+      //      myAlignedColumnSliceRangeHi._1
+      //      downto myAlignedColumnSliceRangeHi._2
+      //    ) + 1
+      //  )
+      //}
+
+      //when (
+      //  rRdCasLatencyCnt.head.msb
+      //) {
+      //  rRdCasLatencyCnt
+      //}
+
+      //when (
+      //  // we can probably (?) include this `RegNext` (delay by one cycle)
+      //  // because of the 8-SDRAM-word SDRAM-chip bursts we use...
+      //  RegNext(
+      //    rose(rState.asBits(
+      //      State.SEND_READ_N.position
+      //    )),
+      //    init=False
+      //  )
+      //) {
+      //  rTempAddr.last(
+      //    myAlignedColumnSliceRangeHi._1
+      //    downto myAlignedColumnSliceRangeHi._2
+      //  ) := (
+      //    rTempAddr.last(
+      //      myAlignedColumnSliceRangeHi._1
+      //      downto myAlignedColumnSliceRangeHi._2
+      //    ) + 1
+      //  )
       //}
 
       when (
-        rRdCasLatencyCnt.msb //&& rRdNopWaitCnt.msb
+        rRdCasLatencyCnt.last(
+          log2Up(cfg.burstLen) - 1
+          downto 0
+        )
+        === cfg.casLatency._2 + 1
       ) {
-        rD2hFifoPushValid := False
-
         rTempAddr.last(
           myAlignedColumnSliceRangeHi._1
           downto myAlignedColumnSliceRangeHi._2
@@ -2728,37 +2775,230 @@ case class LcvBusSdramCtrl(
             downto myAlignedColumnSliceRangeHi._2
           ) + 1
         )
-        when (!rBusBurstOuterCnt.msb) {
-          rState := State.MID_BURST_PRE_READ_WRITE
-        } otherwise {
-          rState := State.IDLE
+      }
+
+      when (
+        rRdCasLatencyCnt.last(
+          log2Up(cfg.burstLen) - 1
+          downto 0
+        )
+        === cfg.casLatency._2 //- 1
+      ) {
+        // start a new, pipelined READ command!
+        io.sdram.sendCmdRead(
+          bank=rTempAddr.head(myBankSliceRange),
+          column=rTempAddr.last(myColumnSliceRange),
+          autoPrecharge=(
+            //True
+            //rBusBurstOuterCnt.msb
+            False
+          ),
+          someDqTriState=rDqTriState,
+          firstRead=true,
+        )
+      } otherwise {
+        // send NOPs in this case
+        io.sdram.sendCmdRead(
+          bank=rTempAddr.head(myBankSliceRange),
+          column=rTempAddr.last(myColumnSliceRange),
+          autoPrecharge=(
+            //True
+            False
+          ),
+          someDqTriState=rDqTriState,
+          firstRead=false,
+        )
+      }
+
+      rD2hFifoPushValid := False
+      val nextD2hValid = Bool()
+      nextD2hValid := False
+
+      when (!rRdCasLatencyCnt.last.msb) {
+        rRdCasLatencyCnt.last := rRdCasLatencyCnt.last - 1
+        when (rHaveBurst) {
+          when (rRdCasLatencyCnt.last(0) === False) {
+            nextD2hValid := (
+              //rRdCasLatencyCnt.last.asUInt <= cfg.burstLen - 1//* 2
+
+              rRdCasLatencyCnt.last.asUInt
+              < (
+                // handle
+                (cfg.busCfg.burstCntMaxNumBytes >> 1) //- 1
+              )
+            )
+            when (nextD2hValid && !rD2hSendData.burstFirst) {
+              rD2hSendData.burstCnt := rD2hSendData.burstCnt - 1
+            }
+            rD2hFifoPushValid := nextD2hValid
+            rD2hSendData.data(31 downto 16) := (
+              RegNext(
+                //rDqTriState.read
+                io.sdram.dq,
+                //init=io.sdram.dq.getZero,
+              )
+            )
+          } elsewhen (
+            rRdCasLatencyCnt.last(0) === True
+          ) {
+            when (rD2hFifoPushValid) {
+              rD2hSendData.burstFirst := False
+            }
+            rD2hSendData.data(15 downto 0) := (
+              //rDqTriState.read
+
+              RegNext(
+                //rDqTriState.read
+                io.sdram.dq,
+                //init=io.sdram.dq.getZero,
+              )
+            )
+          }
+          when (
+            //rRdCasLatencyCnt === 0
+            !LcvOrR(rRdCasLatencyCnt.last)
+            //&& rBusBurstOuterCnt.msb
+          ) {
+            rD2hSendData.burstLast := True
+          }
+          //when (
+          //  !LcvOrR(rRdCasLatencyCnt)
+          //  && !rBusBurstOuterCnt.msb
+          //) {
+          //  //when (!rBusBurstOuterCnt.msb) {
+          //  //  rBusBurstOuterCnt := rBusBurstOuterCnt - 1
+          //  //}
+          //}
+
+          //when (
+          //  !LcvOrR(rRdCasLatencyCnt.last)
+          //) {
+          //  rStartBusBurst := False
+          //}
+
+        } otherwise { // when (!rHaveBurst)
+          // TODO: bus reads that are not bursts
+          //switch (
+          //  fell(LcvOrR(rChipBurstWithoutBusBurstCnt.head))
+          //  ## fell(LcvOrR(rChipBurstWithoutBusBurstCnt.last))
+          //) {
+          //  is (B"10") {
+          //    rD2hSendData.data(15 downto 0) := (
+          //      RegNext(io.sdram.dq)
+          //    )
+          //  }
+          //  is (B"01") {
+          //    rD2hSendData.data(31 downto 16) := (
+          //      RegNext(io.sdram.dq)
+          //    )
+          //    nextD2hValid := True
+          //  }
+          //  default {
+          //  }
+          //}
+          //rD2hFifoPushValid := (
+          //  nextD2hValid
+          //)
         }
+      } otherwise { // when (rRdCasLatencyCnt.msb)
+        rD2hFifoPushValid := False
+        //rState := State.READ_POST_NOPS
+      }
+
+      // TODO: bus reads that are not bursts
+      //when (
+      //  rRdCasLatencyCnt.head.msb
+      //  && !rHaveBurst
+      //) {
+      //  rChipBurstWithoutBusBurstCnt.head := (
+      //    (
+      //      rTempAddr.head(
+      //        myAlignedColumnSliceRangeLo._1
+      //        downto myAlignedColumnSliceRangeLo._2
+      //      ).resize(
+      //        rChipBurstWithoutBusBurstCnt.head.getWidth
+      //      ) + (
+      //        cfg.casLatency._2 //- 2
+      //        + 2 //1
+      //      )
+      //    ).asSInt
+      //  )
+      //  rChipBurstWithoutBusBurstCnt.last := (
+      //    (
+      //      rTempAddr.head(
+      //        myAlignedColumnSliceRangeLo._1
+      //        downto myAlignedColumnSliceRangeLo._2
+      //      ).resize(
+      //        rChipBurstWithoutBusBurstCnt.last.getWidth
+      //      ) + (
+      //        cfg.casLatency._2
+      //        + 3 //2
+      //        //+ 1
+      //        //- 3
+      //      )
+      //    ).asSInt
+      //  )
+      //}
+
+      when (
+        rRdCasLatencyCnt.last.msb
+        //&& rBusBurstOuterCnt.msb
+      ) {
+        rState := State.IDLE
+      }
+
+      when (
+        rRdCasLatencyCnt.last.msb //&& rRdNopWaitCnt.msb
+      ) {
+        rD2hFifoPushValid := False
+        //rRdCasLatencyCnt := (
+        //  myMidBurstRdCasLatencyCntNumCycles
+        //)
+
+        //rTempAddr.last(
+        //  myAlignedColumnSliceRangeHi._1
+        //  downto myAlignedColumnSliceRangeHi._2
+        //) := (
+        //  rTempAddr.last(
+        //    myAlignedColumnSliceRangeHi._1
+        //    downto myAlignedColumnSliceRangeHi._2
+        //  ) + 1
+        //)
+
+        //when (!rBusBurstOuterCnt.msb) {
+        //  //rState := State.MID_BURST_PRE_WRITE
+        //  rBusBurstOuterCnt := rBusBurstOuterCnt - 1
+        //} otherwise {
+        //  rState := State.IDLE
+        //}
       }
     }
     is (State.READ_POST_NOPS) {
       io.sdram.sendCmdNop()
-      //rD2hFifoPushValid := False
+      // TODO: support this maybe?
 
-      //when (!rRdNopWaitCnt.msb) {
-      //  rRdNopWaitCnt := rRdNopWaitCnt - 1
-      //}
-      //when (rRdNopWaitCnt.msb) {
-        //rState := State.IDLE
-        rTempAddr.last(
-          myAlignedColumnSliceRangeHi._1
-          downto myAlignedColumnSliceRangeHi._2
-        ) := (
-          rTempAddr.last(
-            myAlignedColumnSliceRangeHi._1
-            downto myAlignedColumnSliceRangeHi._2
-          ) + 1
-        )
-        when (!rBusBurstOuterCnt.msb) {
-          rState := State.MID_BURST_PRE_READ_WRITE
-        } otherwise {
-          rState := State.IDLE
-        }
-      //}
+      ////rD2hFifoPushValid := False
+
+      ////when (!rRdNopWaitCnt.msb) {
+      ////  rRdNopWaitCnt := rRdNopWaitCnt - 1
+      ////}
+      ////when (rRdNopWaitCnt.msb) {
+      //  //rState := State.IDLE
+      //  rTempAddr.last(
+      //    myAlignedColumnSliceRangeHi._1
+      //    downto myAlignedColumnSliceRangeHi._2
+      //  ) := (
+      //    rTempAddr.last(
+      //      myAlignedColumnSliceRangeHi._1
+      //      downto myAlignedColumnSliceRangeHi._2
+      //    ) + 1
+      //  )
+      //  when (!rBusBurstOuterCnt.msb) {
+      //    rState := State.MID_BURST_PRE_WRITE
+      //  } otherwise {
+      //    rState := State.IDLE
+      //  }
+      ////}
     }
     is (State.SEND_WRITE_0) {
       //rD2hSendData.burstFirst := rHaveBurst
@@ -2958,84 +3198,12 @@ case class LcvBusSdramCtrl(
           ) + 1
         )
         when (!rBusBurstOuterCnt.msb) {
-          rState := State.MID_BURST_PRE_READ_WRITE
+          rState := State.MID_BURST_PRE_WRITE
         } otherwise {
           rState := State.IDLE
         }
       }
     }
-  }
-
-  val nextD2hValid = Bool()
-  nextD2hValid := False
-
-  when (!rRdCasLatencyCnt.msb) {
-    rRdCasLatencyCnt := rRdCasLatencyCnt - 1
-    when (rHaveBurst) {
-      when (rRdCasLatencyCnt(0) === False) {
-        nextD2hValid := (
-          rRdCasLatencyCnt.asUInt <= cfg.burstLen - 1//* 2
-        )
-        when (nextD2hValid && !rD2hSendData.burstFirst) {
-          rD2hSendData.burstCnt := rD2hSendData.burstCnt - 1
-        }
-        rD2hFifoPushValid := nextD2hValid
-        rD2hSendData.data(31 downto 16) := (
-          RegNext(
-            //rDqTriState.read
-            io.sdram.dq,
-            //init=io.sdram.dq.getZero,
-          )
-        )
-      } elsewhen (
-        rRdCasLatencyCnt(0) === True
-      ) {
-        when (rD2hFifoPushValid) {
-          rD2hSendData.burstFirst := False
-        }
-        rD2hSendData.data(15 downto 0) := (
-          //rDqTriState.read
-
-          RegNext(
-            //rDqTriState.read
-            io.sdram.dq,
-            //init=io.sdram.dq.getZero,
-          )
-        )
-      }
-      when (
-        //rRdCasLatencyCnt === 0
-        !LcvOrR(rRdCasLatencyCnt)
-        && rBusBurstOuterCnt.msb
-      ) {
-        rD2hSendData.burstLast := True
-      }
-    } otherwise { // when (!rHaveBurst)
-      switch (
-        fell(LcvOrR(rChipBurstWithoutBusBurstCnt.head))
-        ## fell(LcvOrR(rChipBurstWithoutBusBurstCnt.last))
-      ) {
-        is (B"10") {
-          rD2hSendData.data(15 downto 0) := (
-            RegNext(io.sdram.dq)
-          )
-        }
-        is (B"01") {
-          rD2hSendData.data(31 downto 16) := (
-            RegNext(io.sdram.dq)
-          )
-          nextD2hValid := True
-        }
-        default {
-        }
-      }
-      rD2hFifoPushValid := (
-        nextD2hValid
-      )
-    }
-  } otherwise { // when (rRdCasLatencyCnt.msb)
-    //rD2hFifoPushValid := False
-    //rState := State.READ_POST_NOPS
   }
 
   //--------
