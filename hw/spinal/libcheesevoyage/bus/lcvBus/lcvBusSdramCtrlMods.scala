@@ -2760,11 +2760,19 @@ case class LcvBusSdramCtrl(
       //}
 
       when (
-        rRdCasLatencyCnt.last(
-          log2Up(cfg.burstLen) - 1
-          downto 0
+        RegNext(
+          !rState.asBits(
+            State.SEND_READ_0.position
+          ),
+          init=False
         )
-        === cfg.casLatency._2 + 1
+        && (
+          rRdCasLatencyCnt.last(
+            log2Up(cfg.burstLen) - 1
+            downto 0
+          )
+          === cfg.casLatency._2 + 1
+        )
       ) {
         rTempAddr.last(
           myAlignedColumnSliceRangeHi._1
@@ -2778,12 +2786,26 @@ case class LcvBusSdramCtrl(
       }
 
       when (
-        rRdCasLatencyCnt.last(
-          log2Up(cfg.burstLen) - 1
-          downto 0
+        RegNext(
+          rState.asBits(
+            State.SEND_READ_0.position
+          ),
+          init=False
         )
-        === cfg.casLatency._2 //- 1
+        && (
+          rRdCasLatencyCnt.last(
+            log2Up(cfg.burstLen) - 1
+            downto 0
+          )
+          === cfg.casLatency._2 //- 1
+        )
+        //&& (
+        //  rRdCasLatencyCnt.last
+        //  =/= cfg.casLatency._2
+        //)
+        && !rBusBurstOuterCnt.msb
       ) {
+        rBusBurstOuterCnt := rBusBurstOuterCnt - 1
         // start a new, pipelined READ command!
         io.sdram.sendCmdRead(
           bank=rTempAddr.head(myBankSliceRange),
