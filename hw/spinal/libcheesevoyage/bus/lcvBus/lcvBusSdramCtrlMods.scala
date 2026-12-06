@@ -2787,7 +2787,7 @@ case class LcvBusSdramCtrl(
 
       when (
         RegNext(
-          rState.asBits(
+          !rState.asBits(
             State.SEND_READ_0.position
           ),
           init=False
