@@ -35734,8 +35734,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     ),
     depth=depthLines,
     opt9BitBytes=(
-      // FL4SHK NOTE: in the FPGAs I use, we get this for free
-      true
+      //// FL4SHK NOTE: in the FPGAs I use, we get this for free
+      //true
+      false
     ),
     optIncludeWrByteEn=false,
     optFwdKind=(
