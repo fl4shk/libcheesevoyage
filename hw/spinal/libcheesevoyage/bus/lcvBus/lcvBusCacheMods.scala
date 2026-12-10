@@ -36092,6 +36092,15 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //cfg.prefetchNumLinesAhead.get //- 1
       temp.myCntMax
     )
+    temp.baseAddr.init(
+      temp.baseAddr.getZero
+    )
+    temp.ramIdx.init(
+      temp.ramIdx.getZero
+    )
+    temp.rdLineAttrs.init(
+      temp.rdLineAttrs.getZero
+    )
     temp
   }
   //--------
