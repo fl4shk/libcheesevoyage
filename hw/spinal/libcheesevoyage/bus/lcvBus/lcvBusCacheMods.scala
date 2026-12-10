@@ -36455,20 +36455,23 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     + ("-" * ramIdx)
   )
   //--------
+  val rLoDidHiInit = Reg(Bool(), init=False)
   val rLoIdleModeIsStore = Reg(Bool(), init=False)
   val rLoInHitStall = Reg(Bool(), init=False)
   val rLoInMissStall = Reg(Bool(), init=False)
 
   // `Lo`-side "state machine"
   switch (
-    rLoInHitStall
+    rLoDidHiInit
+    ## rLoInHitStall
     ## rLoInMissStall
     ## rLoH2dFlow.fire
     ## haveHit.head
   ) {
     is (
       MaskedLiteral(
-        "0"     // !rLoInHitStall
+        "1"     // rLoDidHiInit
+        + "0"   // !rLoInHitStall
         + "0"   // !rLoInMissStall
         + "1"   // rLoH2dFlow.fire
         + ("0" * numWays)
@@ -36525,7 +36528,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       // cache hit
       is (
         MaskedLiteral(
-          "0"     // !rLoInHitStall
+          "1"     // rLoDidHiInit
+          + "0"   // !rLoInHitStall
           + "0"   // !rLoInMissStall
           + "1"   // rLoH2dFlow.fire
           + myRamIdxMask
@@ -36648,7 +36652,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
     is (
       MaskedLiteral(
-        "1"     // rLoInHitStall
+        "1"     // rLoDidHiInit
+        + "1"   // rLoInHitStall
         + "-"   // -rLoInMissStall
         + "-"   // -rLoH2dFlow.fire
         + ("-" * numWays)
@@ -36780,7 +36785,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
     //is (
     //  MaskedLiteral(
-    //    "1"     // rLoInHitStall
+    //    "1"     // rLoDidHiInit
+    //    + "1"   // rLoInHitStall
     //    + "-"   // -rLoInMissStall
     //    + "1"   // rLoH2dFlow.fire
     //    + ("-" * numWays)
@@ -36791,7 +36797,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
     //is (
     //  MaskedLiteral(
-    //    "-"     // -rLoInHitStall
+    //    "1"     // rLoDidHiInit
+    //    + "-"   // -rLoInHitStall
     //    + "1"   // rLoInMissStall
     //    + "1"   // rLoH2dFlow.fire
     //    + ("-" * numWays)
@@ -36845,7 +36852,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
     //is (
     //  MaskedLiteral(
-    //    "-"     // -rLoInHitStall
+    //    "1"     // rLoDidHiInit
+    //    + "-"   // -rLoInHitStall
     //    + "1"   // rLoInMissStall
     //    + "0"   // rLoH2dFlow.fire
     //    + ("-" * numWays)
@@ -36866,7 +36874,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
     is (
       MaskedLiteral(
-        "0"     // !rLoInHitStall
+        "1"     // rLoDidHiInit
+        + "0"   // !rLoInHitStall
         + "0"   // !rLoInMissStall
         + "0"   // !rLoH2dFlow.fire
         + ("-" * numWays)
@@ -36901,6 +36910,11 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   object HiState
   extends SpinalEnum(defaultEncoding=binaryOneHot) {
     val
+      INIT,
+      INIT_POST_3,
+      INIT_POST_2,
+      INIT_POST_1,
+      INIT_POST,
       IDLE,
       //READ_RAMS_ETC_PIPE_1,
       MISS_READ_RAMS_ETC_PIPE_1,
@@ -36915,12 +36929,72 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       //FINISH_LO_MISS
       = newElement();
   }
+
   val rHiState = (
     Reg(HiState())
-    init(HiState.IDLE)
+    init(
+      //HiState.IDLE
+      HiState.INIT
+    )
   )
 
+  val rHiInitLineIdxCnt = (
+    Reg(
+      UInt(log2Up(depthLines) + 1 bits)
+    )
+    init(0x0)
+  )
+
+  when (!rHiInitLineIdxCnt.msb) {
+    rHiInitLineIdxCnt := rHiInitLineIdxCnt + 1
+    for (ramIdx <- 0 until numWays) {
+      //def myLineWordRamPort = lineWordRam(ramIdx).io.vec.last
+      def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.last
+      def myLineBitPlruRamPort = lineBitPlruRam.io.vec.last
+      def myLineWordValidRamPort = lineWordValidRam(ramIdx).io.vec.last
+
+      myLineAttrsRamPort.rdEn := False
+      myLineAttrsRamPort.wrEn := True
+      myLineAttrsRamPort.addr := rHiInitLineIdxCnt
+      myLineAttrsRamPort.wrData := (
+        myLineAttrsRamPort.wrData.getZero
+      )
+
+      myLineBitPlruRamPort.rdEn := False
+      myLineBitPlruRamPort.wrEn := True
+      myLineBitPlruRamPort.addr := rHiInitLineIdxCnt
+      myLineBitPlruRamPort.wrData := (
+        myLineBitPlruRamPort.wrData.getZero
+      )
+
+      myLineWordValidRamPort.rdEn := False
+      myLineWordValidRamPort.wrEn := True
+      myLineWordValidRamPort.addr := rHiInitLineIdxCnt
+      myLineWordValidRamPort.wrData := (
+        myLineWordValidRamPort.wrData.getZero
+      )
+    }
+  }
+
   switch (rHiState) {
+    is (HiState.INIT) {
+      when (rHiInitLineIdxCnt.msb) {
+        rHiState := HiState.INIT_POST_3
+      }
+    }
+    is (HiState.INIT_POST_3) {
+      rHiState := HiState.INIT_POST_2
+    }
+    is (HiState.INIT_POST_2) {
+      rHiState := HiState.INIT_POST_1
+    }
+    is (HiState.INIT_POST_1) {
+      rHiState := HiState.INIT_POST
+    }
+    is (HiState.INIT_POST) {
+      rLoDidHiInit := True
+      rHiState := HiState.IDLE
+    }
     is (HiState.IDLE) {
       rSeenLoD2hFire := False
       rSeenHiH2dLastFire := False
