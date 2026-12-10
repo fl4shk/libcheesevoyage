@@ -36955,21 +36955,27 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
       myLineAttrsRamPort.rdEn := False
       myLineAttrsRamPort.wrEn := True
-      myLineAttrsRamPort.addr := rHiInitLineIdxCnt
+      myLineAttrsRamPort.addr := (
+        rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
+      )
       myLineAttrsRamPort.wrData := (
         myLineAttrsRamPort.wrData.getZero
       )
 
       myLineBitPlruRamPort.rdEn := False
       myLineBitPlruRamPort.wrEn := True
-      myLineBitPlruRamPort.addr := rHiInitLineIdxCnt
+      myLineBitPlruRamPort.addr := (
+        rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
+      )
       myLineBitPlruRamPort.wrData := (
         myLineBitPlruRamPort.wrData.getZero
       )
 
       myLineWordValidRamPort.rdEn := False
       myLineWordValidRamPort.wrEn := True
-      myLineWordValidRamPort.addr := rHiInitLineIdxCnt
+      myLineWordValidRamPort.addr := (
+        rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
+      )
       myLineWordValidRamPort.wrData := (
         myLineWordValidRamPort.wrData.getZero
       )
