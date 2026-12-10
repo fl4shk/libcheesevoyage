@@ -36938,56 +36938,66 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     )
   )
 
-  val rHiInitLineIdxCnt = (
-    Reg(
-      UInt(log2Up(depthLines) + 1 bits)
+  val rHiInitLineIdxCntVec = (
+    Vec.fill(numWays)(
+      Reg(
+        UInt(log2Up(depthLines) + 1 bits)
+      )
+      init(0x0)
     )
-    init(0x0)
   )
 
-  when (!rHiInitLineIdxCnt.msb) {
-    rHiInitLineIdxCnt := rHiInitLineIdxCnt + 1
-    for (ramIdx <- 0 until numWays) {
-      //def myLineWordRamPort = lineWordRam(ramIdx).io.vec.last
-      def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.last
-      def myLineBitPlruRamPort = lineBitPlruRam.io.vec.last
-      def myLineWordValidRamPort = lineWordValidRam(ramIdx).io.vec.last
-
-      myLineAttrsRamPort.rdEn := False
-      myLineAttrsRamPort.wrEn := True
-      myLineAttrsRamPort.addr := (
-        rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
-      )
-      myLineAttrsRamPort.wrData := (
-        myLineAttrsRamPort.wrData.getZero
-      )
-
-      if (ramIdx == 0) {
-        myLineBitPlruRamPort.rdEn := False
-        myLineBitPlruRamPort.wrEn := True
-        myLineBitPlruRamPort.addr := (
-          rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
-        )
-        myLineBitPlruRamPort.wrData := (
-          myLineBitPlruRamPort.wrData.getZero
-        )
-      }
-
-      myLineWordValidRamPort.rdEn := False
-      myLineWordValidRamPort.wrEn := True
-      myLineWordValidRamPort.addr := (
-        rHiInitLineIdxCnt(rHiInitLineIdxCnt.high - 1 downto 0)
-      )
-      myLineWordValidRamPort.wrData := (
-        myLineWordValidRamPort.wrData.getZero
-      )
+  rHiInitLineIdxCntVec.foreach(item => {
+    when (!item.msb) {
+      item := item + 1
     }
-  }
+  })
 
   switch (rHiState) {
     is (HiState.INIT) {
-      when (rHiInitLineIdxCnt.msb) {
+      when (rHiInitLineIdxCntVec.last.msb) {
         rHiState := HiState.INIT_POST_3
+      }
+      for (ramIdx <- 0 until numWays) {
+        //def myLineWordRamPort = lineWordRam(ramIdx).io.vec.last
+        def myLineAttrsRamPort = lineAttrsRam(ramIdx).io.vec.last
+        def myLineBitPlruRamPort = lineBitPlruRam.io.vec.last
+        def myLineWordValidRamPort = lineWordValidRam(ramIdx).io.vec.last
+
+        //myLineAttrsRamPort.rdEn := False
+        //myLineAttrsRamPort.wrEn := True
+        //myLineAttrsRamPort.addr := (
+        //  rHiInitLineIdxCntVec(ramIdx)(
+        //    rHiInitLineIdxCntVec(ramIdx).high - 1 downto 0
+        //  )
+        //)
+        //myLineAttrsRamPort.wrData := (
+        //  myLineAttrsRamPort.wrData.getZero
+        //)
+
+        if (ramIdx == 0) {
+          myLineBitPlruRamPort.rdEn := False
+          myLineBitPlruRamPort.wrEn := True
+          myLineBitPlruRamPort.addr := (
+            rHiInitLineIdxCntVec(ramIdx)(
+              rHiInitLineIdxCntVec(ramIdx).high - 1 downto 0
+            )
+          )
+          myLineBitPlruRamPort.wrData := (
+            myLineBitPlruRamPort.wrData.getZero
+          )
+        }
+
+        myLineWordValidRamPort.rdEn := False
+        myLineWordValidRamPort.wrEn := True
+        myLineWordValidRamPort.addr := (
+          rHiInitLineIdxCntVec(ramIdx)(
+            rHiInitLineIdxCntVec(ramIdx).high - 1 downto 0
+          )
+        )
+        myLineWordValidRamPort.wrData := (
+          myLineWordValidRamPort.wrData.getZero
+        )
       }
     }
     is (HiState.INIT_POST_3) {
