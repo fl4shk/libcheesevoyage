@@ -1682,6 +1682,229 @@ object RamTrueDualPortTestToVerilog extends App {
   }
 }
 
+case class RamTdpStreamConfig[
+  WordT <: Data
+](
+  wordType: HardType[WordT],
+  depth: Int,
+  optIncludeWrByteEn: Boolean=false,
+  opt9BitBytes: Boolean=false,
+  //optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  optHigherPrioPushPort: Int=0,
+  initToZero: Boolean=false,
+  arrRamStyleAltera: String="no_rw_check, M10K",
+  arrRamStyleXilinx: String="block",
+  arrRwAddrCollisionXilinx: String="",
+) {
+  def numIoVecElems = 2
+  require(
+    optHigherPrioPushPort >= 0
+  )
+  require(
+    optHigherPrioPushPort < numIoVecElems
+  )
+  val ramCfg = (
+    RamTrueDualPortConfig(
+      wordType=wordType(),
+      depth=depth,
+      optIncludeWrByteEn=optIncludeWrByteEn,
+      opt9BitBytes=opt9BitBytes,
+      optFwdKind=RamTrueDualPortFwdKind.NoFwd,
+      initToZero=initToZero,
+      arrRamStyleAltera=arrRamStyleAltera,
+      arrRamStyleXilinx=arrRamStyleXilinx,
+      arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+    )
+  )
+  //val implCfg = (
+  //  RamTrueDualPortImplConfig(
+  //    bytesPerWord=(
+  //      RamTrueDualPortImplConfig.calcElemBytesPerWord(
+  //        elem=wordType(),
+  //        opt9BitBytes=opt9BitBytes,
+  //      )
+  //    ),
+  //    depth=depth,
+  //    optIncludeWrByteEn=optIncludeWrByteEn,
+  //    opt9BitBytes=opt9BitBytes,
+  //    initToZero=initToZero,
+  //    arrRamStyleAltera=arrRamStyleAltera,
+  //    arrRamStyleXilinx=arrRamStyleXilinx,
+  //    arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+  //  )
+  //)
+}
+
+case class RamTdpStreamPushPayload[
+  WordT <: Data
+](
+  cfg: RamTdpStreamConfig[WordT]
+) extends Bundle {
+  def implCfg = cfg.ramCfg.implCfg
+  
+  val data = cfg.wordType()
+  val addr = UInt(log2Up(implCfg.depth) bits)
+  val isWrite = Bool()
+
+  val byteEn = (
+    implCfg.optIncludeWrByteEn
+  ) generate (
+    Bits(implCfg.bytesPerWord bits)
+  )
+}
+case class RamTdpStreamPopPayload[
+  WordT <: Data
+](
+  cfg: RamTdpStreamConfig[WordT]
+) extends Bundle {
+  val data = cfg.wordType()
+}
+
+case class RamTdpStreamIo[
+  WordT <: Data
+](
+  cfg: RamTdpStreamConfig[WordT],
+) extends Bundle {
+  val push = Vec.fill(cfg.numIoVecElems)(
+    slave(
+      Stream(RamTdpStreamPushPayload(cfg=cfg))
+    )
+  )
+
+  val pop = Vec.fill(cfg.numIoVecElems)(
+    master(
+      Stream(RamTdpStreamPopPayload(cfg=cfg))
+    )
+  )
+}
+
+case class RamTdpStream[
+  WordT <: Data
+](
+  cfg: RamTdpStreamConfig[WordT]
+) extends Bundle {
+  //--------
+  val io = RamTdpStreamIo(cfg=cfg)
+  //--------
+  //val impl = RamTrueDualPortImpl(
+  //  cfg=cfg.implCfg
+  //)
+  val ram = RamTrueDualPort(
+    cfg=cfg.ramCfg
+  )
+  //--------
+  //for (vecIdx <- 0 until cfg.numIoVecElems) {
+  //  def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+
+  //  ram.io.vec(vecIdx).addr := io.push(vecIdx).addr
+
+  //  ram.io.vec(vecIdx).rdEn := (
+  //    io.push(vecIdx).fire
+  //    && !io.push(vecIdx).isWrite
+  //  )
+
+  //  ram.io.vec(vecIdx).wrEn := (
+  //    io.push(vecIdx).fire
+  //    && io.push(vecIdx).isWrite
+  //  )
+
+  //  if (cfg.optIncludeWrByteEn) {
+  //    ram.io.vec(vecIdx).wrByteEn := (
+  //      io.push(vecIdx).byteEn
+  //    )
+  //  }
+
+  //  //io.vec(vecIdx).rdData.assignFromBits(
+  //  //  ram.io.vec(vecIdx).rdData
+  //  //)
+
+  //  ram.io.vec(vecIdx).wrData := io.push(vecIdx).data
+
+  //  io.pop(vecIdx).valid := 
+  //}
+
+  val myPortAreaArr = io.push.zipWithIndex.map{case (item, vecIdx) => {
+    new ClockingArea(
+      clockDomain=ClockDomain.current
+    ) {
+      //--------
+      if (vecIdx == 0) {
+        setName("myPortAArea")
+      } else if (vecIdx == 1) {
+        setName("myPortBArea")
+      } else {
+        require(false)
+      }
+      def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+
+      def haveHigherPrioVecIdx = (
+        vecIdx == cfg.optHigherPrioPushPort
+      )
+
+      ram.io.vec(vecIdx).addr := io.push(vecIdx).addr
+
+      ram.io.vec(vecIdx).rdEn := (
+        io.push(vecIdx).fire
+        && !io.push(vecIdx).isWrite
+      )
+
+      ram.io.vec(vecIdx).wrEn := (
+        io.push(vecIdx).fire
+        && io.push(vecIdx).isWrite
+      )
+
+      if (cfg.optIncludeWrByteEn) {
+        ram.io.vec(vecIdx).wrByteEn := (
+          io.push(vecIdx).byteEn
+        )
+      }
+
+      ram.io.vec(vecIdx).wrData := io.push(vecIdx).data
+
+      io.pop(vecIdx).valid.setAsReg() init(False)
+      io.pop(vecIdx).data := ram.io.vec(vecIdx).rdData
+
+      when (io.pop(vecIdx).fire) {
+        io.pop(vecIdx).valid := False
+      }
+      when (
+        //ram.io.vec(vecIdx).rdEn
+        io.push(vecIdx).fire
+      ) {
+        io.pop(vecIdx).valid := True
+      }
+      //--------
+      if (haveHigherPrioVecIdx) {
+        io.push(vecIdx).ready := (
+          io.push(vecIdx).valid
+          && (
+            !io.pop(vecIdx).valid
+            || io.pop(vecIdx).fire
+          )
+        )
+      } else { // if (!haveHigherPrioVecIdx)
+        io.push(vecIdx).ready := (
+          io.push(vecIdx).valid
+          && (
+            !io.pop(vecIdx).valid
+            || io.pop(vecIdx).fire
+          )
+          && (
+            (
+              io.push(vecIdx).addr
+              =/= io.push(otherVecIdx).addr
+            )
+            || !io.push(otherVecIdx).valid
+          )
+        )
+      }
+      //--------
+    }
+  }}
+  //--------
+  //--------
+}
+
 //--------
 case class RamSimpleDualPortConfig[
   WordT <: Data
@@ -3727,7 +3950,6 @@ case class DualWrPulseRdPipeRam[
   Builder(myLinkArr.toSeq)
   //--------
 }
-
 
 case class WrPulseRdPipeRam[
   ModT <: Data,
