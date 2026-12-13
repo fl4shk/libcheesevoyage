@@ -1683,8 +1683,10 @@ object RamTrueDualPortTestToVerilog extends App {
 }
 
 case class RamTdpStreamConfig[
-  WordT <: Data
+  ModT <: Data,
+  WordT <: Data,
 ](
+  optModType: Option[HardType[ModT]],
   wordType: HardType[WordT],
   depth: Int,
   optIncludeWrByteEn: Boolean=false,
@@ -1736,9 +1738,10 @@ case class RamTdpStreamConfig[
 }
 
 case class RamTdpStreamPushPayload[
-  WordT <: Data
+  ModT <: Data,
+  WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[WordT]
+  cfg: RamTdpStreamConfig[ModT, WordT]
 ) extends Bundle {
   def implCfg = cfg.ramCfg.implCfg
   
@@ -1751,19 +1754,32 @@ case class RamTdpStreamPushPayload[
   ) generate (
     Bits(implCfg.bytesPerWord bits)
   )
+
+  val modPayload = (
+    cfg.optModType != None
+  ) generate (
+    cfg.optModType.get()
+  )
 }
 case class RamTdpStreamPopPayload[
-  WordT <: Data
+  ModT <: Data,
+  WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[WordT]
+  cfg: RamTdpStreamConfig[ModT, WordT]
 ) extends Bundle {
+  val modPayload = (
+    cfg.optModType != None
+  ) generate (
+    cfg.optModType.get()
+  )
   val data = cfg.wordType()
 }
 
 case class RamTdpStreamIo[
-  WordT <: Data
+  ModT <: Data,
+  WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[WordT],
+  cfg: RamTdpStreamConfig[ModT, WordT],
 ) extends Bundle {
   val push = Vec.fill(cfg.numIoVecElems)(
     slave(
@@ -1779,9 +1795,10 @@ case class RamTdpStreamIo[
 }
 
 case class RamTdpStream[
-  WordT <: Data
+  ModT <: Data,
+  WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[WordT]
+  cfg: RamTdpStreamConfig[ModT, WordT]
 ) extends Bundle {
   //--------
   val io = RamTdpStreamIo(cfg=cfg)
@@ -1863,6 +1880,12 @@ case class RamTdpStream[
 
       io.pop(vecIdx).valid.setAsReg() init(False)
       io.pop(vecIdx).data := ram.io.vec(vecIdx).rdData
+      if (cfg.optModType != None) {
+        io.pop(vecIdx).modPayload.setAsReg()
+          .init(
+            io.pop(vecIdx).modPayload.getZero
+          )
+      }
 
       when (io.pop(vecIdx).fire) {
         io.pop(vecIdx).valid := False
@@ -1872,6 +1895,9 @@ case class RamTdpStream[
         io.push(vecIdx).fire
       ) {
         io.pop(vecIdx).valid := True
+        if (cfg.optModType != None) {
+          io.pop(vecIdx).modPayload := io.push(vecIdx).modPayload
+        }
       }
       //--------
       if (haveHigherPrioVecIdx) {
