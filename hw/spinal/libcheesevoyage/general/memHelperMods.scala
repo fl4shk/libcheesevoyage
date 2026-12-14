@@ -1686,7 +1686,8 @@ case class RamTdpStreamConfig[
   ModT <: Data,
   WordT <: Data,
 ](
-  optModType: Option[HardType[ModT]],
+  optModType_1: Boolean,
+  optModType_2: HardType[ModT],
   wordType: HardType[WordT],
   depth: Int,
   optIncludeWrByteEn: Boolean=false,
@@ -1756,9 +1757,9 @@ case class RamTdpStreamPushPayload[
   )
 
   val modPayload = (
-    cfg.optModType != None
+    cfg.optModType_1
   ) generate (
-    cfg.optModType.get()
+    cfg.optModType_2()
   )
 }
 case class RamTdpStreamPopPayload[
@@ -1768,9 +1769,9 @@ case class RamTdpStreamPopPayload[
   cfg: RamTdpStreamConfig[ModT, WordT]
 ) extends Bundle {
   val modPayload = (
-    cfg.optModType != None
+    cfg.optModType_1
   ) generate (
-    cfg.optModType.get()
+    cfg.optModType_2()
   )
   val data = cfg.wordType()
 }
@@ -1880,7 +1881,7 @@ case class RamTdpStream[
 
       io.pop(vecIdx).valid.setAsReg() init(False)
       io.pop(vecIdx).data := ram.io.vec(vecIdx).rdData
-      if (cfg.optModType != None) {
+      if (cfg.optModType_1) {
         io.pop(vecIdx).modPayload.setAsReg()
           .init(
             io.pop(vecIdx).modPayload.getZero
@@ -1895,26 +1896,68 @@ case class RamTdpStream[
         io.push(vecIdx).fire
       ) {
         io.pop(vecIdx).valid := True
-        if (cfg.optModType != None) {
+        if (cfg.optModType_1) {
           io.pop(vecIdx).modPayload := io.push(vecIdx).modPayload
         }
       }
       //--------
+      val myPushReadyCondMost = (
+        // *maybe* we still have correct behavior
+        // if we assert `io.push(vecIdx).ready`
+        // *without* checking whether
+        // `io.push(vecIdx).valid` is asserted?
+
+        //io.push(vecIdx).valid
+        //&& 
+        (
+          //--------
+          //!io.pop(vecIdx).valid
+          //|| io.pop(vecIdx).fire
+          //--------
+          // these produce an equivalent truth table,
+          // so go for the one that has (slightly) simpler logic.
+          //--------
+          !io.pop(vecIdx).isStall
+          //--------
+        )
+        && (
+          !(
+            (
+              RegNext(
+                (
+                  io.push(vecIdx).fire
+                  && io.push(vecIdx).isWrite
+                ),
+                init=False
+              )
+              && (
+                io.push(vecIdx).addr
+                === RegNext(io.push(vecIdx).addr)
+              )
+            )
+            || (
+              RegNext(
+                (
+                  io.push(otherVecIdx).fire
+                  && io.push(otherVecIdx).isWrite
+                ),
+                init=False
+              )
+              && (
+                io.push(vecIdx).addr
+                === RegNext(io.push(otherVecIdx).addr)
+              )
+            )
+          )
+        )
+      )
       if (haveHigherPrioVecIdx) {
         io.push(vecIdx).ready := (
-          io.push(vecIdx).valid
-          && (
-            !io.pop(vecIdx).valid
-            || io.pop(vecIdx).fire
-          )
+          myPushReadyCondMost
         )
       } else { // if (!haveHigherPrioVecIdx)
         io.push(vecIdx).ready := (
-          io.push(vecIdx).valid
-          && (
-            !io.pop(vecIdx).valid
-            || io.pop(vecIdx).fire
-          )
+          myPushReadyCondMost
           && (
             (
               io.push(vecIdx).addr

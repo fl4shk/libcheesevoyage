@@ -38375,6 +38375,17 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     numWays > 1
   )
 
+  val myLoH2dPopBusCfg = (
+    LcvBusDoStallFifoThing.mkFifoPopCfg(busCfg=myFifoThingLoBusCfg)
+  )
+
+  val myMainLoH2dPopStm = (
+    Stream(LcvBusH2dPayload(
+      cfg=myLoH2dPopBusCfg
+    ))
+  )
+
+
   //val lineWordRamCfg = RamTrueDualPortConfig(
   //  wordType=UInt(wordWidth bits),
   //  depth=depthWords,
@@ -38395,15 +38406,18 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //)
 
   val lineWordRamCfg = RamTdpStreamConfig(
-    optModType=(
-      None.asInstanceOf[Option[HardType[Bool]]],
+    optModType_1=(
+      true
+    ),
+    optModType_2=(
+      Flow(cloneOf(myMainLoH2dPopStm.payload))
     ),
     wordType=UInt(wordWidth bits),
     depth=depthWords,
     optIncludeWrByteEn=true,
     optHigherPrioPushPort=(
-      //0
-      1
+      0
+      //1
     ),
     initToZero=true,
     arrRamStyleAltera=cfg.loBusCacheCfg.lineWordMemRamStyleAltera,
@@ -38441,9 +38455,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //  RamTrueDualPort(cfg=lineAttrsRamCfg)
   //)
   val lineAttrsRamCfg = RamTdpStreamConfig(
-    optModType=(
-      None.asInstanceOf[Option[HardType[Bool]]],
-    ),
+    optModType_1=false,
+    optModType_2=Bool(),
     wordType=(
       //LcvBusCacheLineAttrs(cfg=loBusCfg)
       new LcvBusCacheLineAttrsMost(cfg=loBusCfg)
@@ -38457,8 +38470,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     ),
     optIncludeWrByteEn=false,
     optHigherPrioPushPort=(
-      //0
-      1
+      0
+      //1
     ),
     initToZero=true,
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
@@ -38493,15 +38506,14 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //)
 
   val lineBitPlruRamCfg = RamTdpStreamConfig(
-    optModType=(
-      None.asInstanceOf[Option[HardType[Bool]]]
-    ),
+    optModType_1=false,
+    optModType_2=Bool(),
     wordType=UInt(numWays bits),
     depth=depthLines,
     optIncludeWrByteEn=false,
     optHigherPrioPushPort=(
-      //0
-      1
+      0
+      //1
     ),
     initToZero=true,
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
@@ -38543,9 +38555,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //  )
   //)
   val lineWordValidRamCfg = RamTdpStreamConfig(
-    optModType=(
-      None.asInstanceOf[Option[HardType[Bool]]]
-    ),
+    optModType_1=false,
+    optModType_2=Bool(),
     wordType=(
       UInt(lineSizeWords bits)
       //Vec.fill(lineSizeWords)(
@@ -38555,8 +38566,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     depth=depthLines,
     optIncludeWrByteEn=false,
     optHigherPrioPushPort=(
-      //0
-      1
+      0
+      //1
     ),
     initToZero=true,
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
@@ -38577,16 +38588,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
         loBusCfg=myFifoThingLoBusCfg,
       )
     )
-  )
-
-  val myLoH2dPopBusCfg = (
-    LcvBusDoStallFifoThing.mkFifoPopCfg(busCfg=myFifoThingLoBusCfg)
-  )
-
-  val myMainLoH2dPopStm = (
-    Stream(LcvBusH2dPayload(
-      cfg=myLoH2dPopBusCfg
-    ))
   )
 
   io.loBus.h2dBus.translateInto(
@@ -38626,16 +38627,16 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
 
   myMainLoH2dPopStm.ready := False
 
-  //val rLoH2dFlow = {
-  //  //RegNextWhen(
-  //  //  myMainLoH2dPopStm.payload,
-  //  //  cond=myMainLoH2dPopStm.fire,
-  //  //  init=myMainLoH2dPopStm.payload.getZero,
-  //  //)
-  //  val temp = Reg(Flow(cloneOf(myMainLoH2dPopStm.payload)))
-  //  temp.init(temp.getZero)
-  //  temp
-  //}
+  val rLoH2dFlow = {
+    //RegNextWhen(
+    //  myMainLoH2dPopStm.payload,
+    //  cond=myMainLoH2dPopStm.fire,
+    //  init=myMainLoH2dPopStm.payload.getZero,
+    //)
+    val temp = Reg(Flow(cloneOf(myMainLoH2dPopStm.payload)))
+    temp.init(temp.getZero)
+    temp
+  }
 
   //def rLoH2dBusAddr = rLoH2dFlow.addr
   //def rLoH2dBusAddrSet = rLoH2dBusAddr(loBusCacheCfg.setRange)
@@ -39076,88 +39077,88 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //  }
   //}
   //--------
-  //val myTempHaveHitCmpEqLeft = Vec[Vec[UInt]](
-  //  rdLineAttrs.map(vecItem => Vec(vecItem.map(item => item.tag)))
-  //)
-  //val myTempHaveHitCmpEqRight = Vec(
-  //  Vec.fill(numWays)(
-  //    //RegNext(
-  //    //  RegNext(mySelLoH2dPopPayload.addr(loBusCacheCfg.tagRange))
-  //    //  init(0x0)
-  //    //)
-  //    //init(0x0),
-  //    //RegNext(
-  //    //  myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange),
-  //    //  init=myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange).getZero
-  //    //)
-  //    rLoH2dFlow.addr(loBusCacheCfg.tagRange)
-  //  ),
-  //  Vec.fill(numWays)(
-  //    //rSavedLoH2dFlow.addr(loBusCacheCfg.tagRange)
-  //    rPrefetchEtcInfo.fullAddr(loBusCacheCfg.tagRange)
-  //  ),
-  //)
-  //val tempHaveHitCmpEq = Vec.fill(rdLineAttrs.size)(
-  //  Vec.fill(numWays)(Bool())
-  //)
-  //val haveHit = Vec.fill(rdLineAttrs.size)(
-  //  Vec.fill(numWays)(
-  //    Bool()
-  //  )
-  //)
-  //for (vecIdx <- 0 until rdLineAttrs.size) {
-  //  for (ramIdx <- 0 until numWays) {
-  //    tempHaveHitCmpEq(vecIdx)(ramIdx) := (
-  //      myTempHaveHitCmpEqLeft(vecIdx)(ramIdx)
-  //      === myTempHaveHitCmpEqRight(vecIdx)(ramIdx)
-  //    )
-  //    haveHit(vecIdx)(ramIdx) := (
-  //      if (vecIdx == 0) (
-  //        //rdLineAttrs(vecIdx)(ramIdx).fire(
-  //        //  rLoH2dFlow.addr(
-  //        //    myLineWordRamFullLineAddrRshift - 1
-  //        //    downto myLineWordRamSingleWordAddrRshift
-  //        //  )
-  //        //)
-  //        rdLineWordValid(vecIdx)(ramIdx)(
-  //          rLoH2dFlow.addr(
-  //            myLineWordRamFullLineAddrRshift - 1
-  //            downto myLineWordRamSingleWordAddrRshift
-  //          )
-  //        )
-  //        && tempHaveHitCmpEq(vecIdx)(ramIdx)
-  //      ) else (
-  //        // I think we probably only need to check `valid` bit 0 since
-  //        // that by itself
-  //        // can tell us whether the *whole line* is valid,
-  //        // considering the `HiState` state machine is the only one to
-  //        // actually change any of the `valid` bits of the line.
-  //        // i.e., the `Lo`-side "state machine"
-  //        // *DOES NOT* change whether a cache line word is valid!
-  //        // Instead, the `Lo`-side "state machine"
-  //        // *waits* for a requested cache line word
-  //        // to be marked valid when it is isn't already.
-  //        //rdLineAttrs(vecIdx)(ramIdx).fire(0)
-  //        rdLineWordValid(vecIdx)(ramIdx)(0)
-  //        && tempHaveHitCmpEq(vecIdx)(ramIdx)
-  //      )
+  val myTempHaveHitCmpEqLeft = Vec[Vec[UInt]](
+    rdLineAttrs.map(vecItem => Vec(vecItem.map(item => item.tag)))
+  )
+  val myTempHaveHitCmpEqRight = Vec(
+    Vec.fill(numWays)(
+      //RegNext(
+      //  RegNext(mySelLoH2dPopPayload.addr(loBusCacheCfg.tagRange))
+      //  init(0x0)
+      //)
+      //init(0x0),
+      //RegNext(
+      //  myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange),
+      //  init=myMainLoH2dPopStm.addr(loBusCacheCfg.tagRange).getZero
+      //)
+      rLoH2dFlow.addr(loBusCacheCfg.tagRange)
+    ),
+    Vec.fill(numWays)(
+      //rSavedLoH2dFlow.addr(loBusCacheCfg.tagRange)
+      rPrefetchEtcInfo.fullAddr(loBusCacheCfg.tagRange)
+    ),
+  )
+  val tempHaveHitCmpEq = Vec.fill(rdLineAttrs.size)(
+    Vec.fill(numWays)(Bool())
+  )
+  val haveHit = Vec.fill(rdLineAttrs.size)(
+    Vec.fill(numWays)(
+      Bool()
+    )
+  )
+  for (vecIdx <- 0 until rdLineAttrs.size) {
+    for (ramIdx <- 0 until numWays) {
+      tempHaveHitCmpEq(vecIdx)(ramIdx) := (
+        myTempHaveHitCmpEqLeft(vecIdx)(ramIdx)
+        === myTempHaveHitCmpEqRight(vecIdx)(ramIdx)
+      )
+      haveHit(vecIdx)(ramIdx) := (
+        if (vecIdx == 0) (
+          //rdLineAttrs(vecIdx)(ramIdx).fire(
+          //  rLoH2dFlow.addr(
+          //    myLineWordRamFullLineAddrRshift - 1
+          //    downto myLineWordRamSingleWordAddrRshift
+          //  )
+          //)
+          rdLineWordValid(vecIdx)(ramIdx)(
+            rLoH2dFlow.addr(
+              myLineWordRamFullLineAddrRshift - 1
+              downto myLineWordRamSingleWordAddrRshift
+            )
+          )
+          && tempHaveHitCmpEq(vecIdx)(ramIdx)
+        ) else (
+          // I think we probably only need to check `valid` bit 0 since
+          // that by itself
+          // can tell us whether the *whole line* is valid,
+          // considering the `HiState` state machine is the only one to
+          // actually change any of the `valid` bits of the line.
+          // i.e., the `Lo`-side "state machine"
+          // *DOES NOT* change whether a cache line word is valid!
+          // Instead, the `Lo`-side "state machine"
+          // *waits* for a requested cache line word
+          // to be marked valid when it is isn't already.
+          //rdLineAttrs(vecIdx)(ramIdx).fire(0)
+          rdLineWordValid(vecIdx)(ramIdx)(0)
+          && tempHaveHitCmpEq(vecIdx)(ramIdx)
+        )
 
-  //      //&& rdLineWordValid(vecIdx)(ramIdx)(
-  //      //  rLoH2dFlow.addr(
-  //      //    myLineWordRamFullLineAddrRshift - 1
-  //      //    downto myLineWordRamSingleWordAddrRshift
-  //      //  )
-  //      //)
+        //&& rdLineWordValid(vecIdx)(ramIdx)(
+        //  rLoH2dFlow.addr(
+        //    myLineWordRamFullLineAddrRshift - 1
+        //    downto myLineWordRamSingleWordAddrRshift
+        //  )
+        //)
 
-  //      //&& myHitLineWordValid(ramIdx)(
-  //      //  rLoH2dFlow.addr(
-  //      //    myLineWordRamFullLineAddrRshift - 1
-  //      //    downto myLineWordRamSingleWordAddrRshift
-  //      //  )
-  //      //)
-  //    )
-  //  }
-  //}
+        //&& myHitLineWordValid(ramIdx)(
+        //  rLoH2dFlow.addr(
+        //    myLineWordRamFullLineAddrRshift - 1
+        //    downto myLineWordRamSingleWordAddrRshift
+        //  )
+        //)
+      )
+    }
+  }
   //--------
 // >>> for ramIdx in range(numWays):
 // ...     print(ramIdx, (("0" * (numWays - ramIdx - 1))) + "1" + ("-" * ramIdx))
