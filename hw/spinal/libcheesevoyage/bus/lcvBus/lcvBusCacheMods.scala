@@ -14,57 +14,6 @@ import libcheesevoyage.math._
 //case class LcvBusL1DataCacheIo(
 //)
 
-object Bitscan {
-
-// >>> for x in range(8):
-// ...     print(x, bin(x), bin(Bitscan(x)))
-// ...     
-// 0 0b0 0b0
-// 1 0b1 0b1
-// 2 0b10 0b10
-// 3 0b11 0b1
-// 4 0b100 0b100
-// 5 0b101 0b1
-// 6 0b110 0b10
-// 7 0b111 0b1
-
-// >>> for x in range(8):
-// ...     print(x, bin(x), bin(x ^ 0x7), bin(Bitscan(x ^ 0x7)))
-// ...     
-// 0 0b0    0b111   0b1
-// 1 0b1    0b110   0b10
-// 2 0b10   0b101   0b1
-// 3 0b11   0b100   0b100
-// 4 0b100  0b11    0b1
-// 5 0b101  0b10    0b10
-// 6 0b110  0b1     0b1
-// 7 0b111  0b0     0b0
-
-// >>> for idx in range(size):
-// ...     print(idx, ("-" * (size - idx - 1) + "1" + ("0" * idx)))
-// ...     
-// 0 ---1
-// 1 --10
-// 2 -100
-// 3 1000
-
-
-  def apply(
-    x: UInt
-  ): UInt = (
-    //x & ~(x - 1)
-
-    // potentially slightly faster in terms of fmax? Found that this is
-    // equivalent to the formula above (the below one is the version found
-    // in the book "Hacker's Delight"),
-    // but, maybe there's an even better way?
-    // In this case it might make more sense to compile this formula into
-    // a single LUT delay (depending on the size of `x`)
-    // *instead of using a carry chain*
-    x & (-x.asSInt).asUInt
-  )
-}
-
 class LcvBusCacheLineAttrsMost(
   cfg: LcvBusConfig,
 ) extends Bundle {
@@ -38404,7 +38353,6 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //val lineWordRam = Array.fill(numWays)(
   //  RamTrueDualPort(cfg=lineWordRamCfg)
   //)
-
   val lineWordRamCfg = RamTdpStreamConfig(
     optModType_1=(
       true
@@ -38412,9 +38360,28 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     optModType_2=(
       Flow(cloneOf(myMainLoH2dPopStm.payload))
     ),
-    wordType=UInt(wordWidth bits),
+    wordType=(
+      Vec.fill(numWays)(
+        UInt(wordWidth bits)
+      )
+    ),
     depth=depthWords,
     optIncludeWrByteEn=true,
+    //optStallKind=(
+    //  //RamTdpStreamStallKind.SlicedAddr(
+    //  //  // (hopefully) improve on fmax from by only comparing
+    //  //  // the addresses of the word within the cache line!
+    //  //  sliceHi=log2Up(lineSizeWords) - 1,
+    //  //  sliceLo=0,
+    //  //)
+    //  RamTdpStreamStallKind.EitherPort
+    //),
+    optStallAddrRange=(
+      // (hopefully) improve on fmax from by only comparing
+      // the addresses of the word within the cache line!
+      Some((log2Up(lineSizeWords) - 1, 0))
+    ),
+    //optStallIgnoreOppositePort=false,
     optHigherPrioPushPort=(
       0
       //1
@@ -38423,8 +38390,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     arrRamStyleAltera=cfg.loBusCacheCfg.lineWordMemRamStyleAltera,
     arrRamStyleXilinx=cfg.loBusCacheCfg.lineWordMemRamStyleXilinx,
   )
-  val lineWordRam = Array.fill(numWays)(
-    RamTdpStream(cfg=lineWordRamCfg)
+  val lineWordRam = (
+    //Array.fill(numWays)(
+      RamTdpStream(cfg=lineWordRamCfg)
+    //)
   )
 
   //val lineAttrsRamCfg = RamTrueDualPortConfig(
@@ -38458,9 +38427,12 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     optModType_1=false,
     optModType_2=Bool(),
     wordType=(
-      //LcvBusCacheLineAttrs(cfg=loBusCfg)
-      new LcvBusCacheLineAttrsMost(cfg=loBusCfg)
-      //LcvBusCacheLineAttrsMultiValid(cfg=loBusCfg)
+      ////LcvBusCacheLineAttrs(cfg=loBusCfg)
+      //new LcvBusCacheLineAttrsMost(cfg=loBusCfg)
+      ////LcvBusCacheLineAttrsMultiValid(cfg=loBusCfg)
+      Vec.fill(numWays)(
+        new LcvBusCacheLineAttrsMost(cfg=loBusCfg)
+      )
     ),
     depth=depthLines,
     opt9BitBytes=(
@@ -38469,6 +38441,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
       false
     ),
     optIncludeWrByteEn=false,
+    optStallAddrRange=(
+      None
+    ),
+    //optStallIgnoreOppositePort=false,
     optHigherPrioPushPort=(
       0
       //1
@@ -38477,8 +38453,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     arrRamStyleAltera=cfg.loBusCacheCfg.lineAttrsMemRamStyleAltera,
     arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
   )
-  val lineAttrsRam = Array.fill(numWays)(
-    RamTdpStream(cfg=lineAttrsRamCfg)
+  val lineAttrsRam = (
+    //Array.fill(numWays)(
+      RamTdpStream(cfg=lineAttrsRamCfg)
+    //)
   )
 
   //val lineBitPlruRamCfg = RamTrueDualPortConfig(
@@ -38558,7 +38536,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     optModType_1=false,
     optModType_2=Bool(),
     wordType=(
-      UInt(lineSizeWords bits)
+      Vec.fill(numWays)(
+        UInt(lineSizeWords bits)
+      )
       //Vec.fill(lineSizeWords)(
       //  Bool()
       //)
@@ -38574,9 +38554,9 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     arrRamStyleXilinx=cfg.loBusCacheCfg.lineAttrsMemRamStyleXilinx,
   )
   val lineWordValidRam = (
-    Array.fill(numWays)(
+    //Array.fill(numWays)(
       RamTdpStream(cfg=lineWordValidRamCfg)
-    )
+    //)
   )
   //--------
   //--------
@@ -38730,17 +38710,17 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   )
   //--------
   val rdLineWord = Vec.fill(lineWordRamCfg.numIoVecElems)(
-    Vec.fill(numWays)(
+    //Vec.fill(numWays)(
       //cloneOf(lineWordRam.head.io.vec.head.rdData)
       lineWordRamCfg.wordType()
-    )
+    //)
   )
 
   val rdLineAttrs = Vec.fill(lineAttrsRamCfg.numIoVecElems)(
-    Vec.fill(numWays)(
+    //Vec.fill(numWays)(
       //cloneOf(lineAttrsRam.head.io.vec.head.rdData)
       lineAttrsRamCfg.wordType()
-    )
+    //)
   )
 
   val rdLineBitPlru = (
@@ -38752,28 +38732,31 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   )
 
   val rdLineWordValid = Vec.fill(lineWordValidRamCfg.numIoVecElems)(
-    Vec.fill(numWays)(
+    //Vec.fill(numWays)(
       //cloneOf(lineWordValidRam.head.io.vec.head.rdData)
       lineWordValidRamCfg.wordType()
-    )
+    //)
   )
 
   for (vecIdx <- 0 until rdLineAttrs.size) {
     for (ramIdx <- 0 until numWays) {
       rdLineWord(vecIdx)(ramIdx) := (
         //lineWordRam(ramIdx).io.vec(vecIdx).rdData
-        lineWordRam(ramIdx).io.pop(vecIdx).data
+        //lineWordRam(ramIdx).io.pop(vecIdx).data
+        lineWordRam.io.pop(vecIdx).data(ramIdx)
       )
       rdLineAttrs(vecIdx)(ramIdx) := (
         //lineAttrsRam(ramIdx).io.vec(vecIdx).rdData
-        lineAttrsRam(ramIdx).io.pop(vecIdx).data
+        //lineAttrsRam(ramIdx).io.pop(vecIdx).data
+        lineAttrsRam.io.pop(vecIdx).data(ramIdx)
       )
       //rdLineBitPlru(vecIdx) := (
       //  lineBitPlruRam.io.vec(vecIdx).rdData
       //)
       rdLineWordValid(vecIdx)(ramIdx) := (
         //lineWordValidRam(ramIdx).io.vec(vecIdx).rdData
-        lineWordValidRam(ramIdx).io.pop(vecIdx).data
+        //lineWordValidRam(ramIdx).io.pop(vecIdx).data
+        lineWordValidRam.io.pop(vecIdx).data(ramIdx)
       )
     }
   }
@@ -38834,7 +38817,8 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     val rdLineAttrs = (
       //Vec.fill(numWays)(
         //cloneOf(lineAttrsRam.head.io.vec.head.rdData)
-        lineAttrsRamCfg.wordType()
+        //lineAttrsRamCfg.wordType()
+        new LcvBusCacheLineAttrsMost(cfg=loBusCfg)
       //)
     )
   }
@@ -39076,6 +39060,69 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
   //    }
   //  }
   //}
+
+  //val myLineWordRamForkPushVec = Vec.fill(numWays)(
+  //  cloneOf(myMainLoH2dPopStm)
+  //)
+
+  //for (ramIdx <- 0 until numWays) {
+  //  for (vecIdx <- 0 until lineWordRamCfg.numIoVecElems) {
+  //    def otherVecIdx = (vecIdx + 1) % lineWordRamCfg.numIoVecElems
+
+  //    def myLineWordRamPush = (
+  //      lineWordRam(ramIdx).io.push(vecIdx)
+  //    )
+  //    def myLineWordRamPop = (
+  //      lineWordRam(ramIdx).io.pop(vecIdx)
+  //    )
+
+  //    def myLineAttrsRamPush = (
+  //      lineAttrsRam(ramIdx).io.push(vecIdx)
+  //    )
+  //    def myLineAttrsRamPop = (
+  //      lineAttrsRam(ramIdx).io.pop(vecIdx)
+  //    )
+
+  //    def myLineBitPlruRamPush = (
+  //      lineBitPlruRam.io.push(vecIdx)
+  //    )
+  //    def myLineBitPlruRamPop = (
+  //      lineBitPlruRam.io.pop(vecIdx)
+  //    )
+
+  //    def myLineWordValidRamPush = (
+  //      lineWordValidRam(ramIdx).io.push(vecIdx)
+  //    )
+  //    def myLineWordValidRamPop = (
+  //      lineWordValidRam(ramIdx).io.pop(vecIdx)
+  //    )
+
+  //    if (vecIdx == 0) {
+  //      if (ramIdx == 0) {
+  //        //myMainLoH2dPopStm.translateInto(
+  //        //  myLineWordRamPush(
+  //        //  )
+  //        //)
+  //      } else {
+  //      }
+  //    } else { // if (vecIdx == 1)
+  //    }
+
+  //    if (vecIdx == 0) {
+  //    } else { // if (vecIdx == 1)
+  //    }
+
+  //    if (ramIdx == 0) {
+  //      if (vecIdx == 0) {
+  //      } else { // if (vecIdx == 1)
+  //      }
+  //    }
+
+  //    if (vecIdx == 0) {
+  //    } else { // if (vecIdx == 1)
+  //    }
+  //  }
+  //}
   //--------
   val myTempHaveHitCmpEqLeft = Vec[Vec[UInt]](
     rdLineAttrs.map(vecItem => Vec(vecItem.map(item => item.tag)))
@@ -39186,7 +39233,10 @@ case class LcvBusDataCacheWithTaggedPrefetchNonWide(
     + ("-" * ramIdx)
   )
   //--------
+  // `Lo`-side state machine
+  //--------
   // `Hi`-side state machine
+  //--------
 }
 
 //case class LcvBusDataCacheWithTaggedPrefetchNonWide(

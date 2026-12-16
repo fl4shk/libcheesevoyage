@@ -1682,6 +1682,41 @@ object RamTrueDualPortTestToVerilog extends App {
   }
 }
 
+//sealed trait RamTdpStreamStallKind
+//object RamTdpStreamStallKind {
+//  case object IgnoreOppositeAddr extends RamTdpStreamStallKind
+//  case object EitherPort extends RamTdpStreamStallKind
+//  //case object AnyWriteSamePortOnly extends RamTdpStreamStallKind
+//}
+
+//object RamTdpStreamStallKind {
+//  case object IgnoreOppositeFullAddr extends RamTdpStreamStallKind
+//  case class IgnoreOppositeSlicedAddr(
+//    sliceHi: Int,
+//    sliceLo: Int
+//  ) extends RamTdpStreamStallKind {
+//  }
+//  case object FullAddr extends RamTdpStreamStallKind
+//  case class SlicedAddr(
+//    sliceHi: Int,
+//    sliceLo: Int,
+//  ) extends RamTdpStreamStallKind {
+//  }
+//
+//  //case class Priority(
+//  //  higherPrioPushPort: Int=0, 
+//  //) extends RamTdpStreamStallKind {
+//  //  def numIoVecElems = 2
+//
+//  //  require(
+//  //    higherPrioPushPort >= 0
+//  //  )
+//  //  require(
+//  //    higherPrioPushPort < numIoVecElems
+//  //  )
+//  //}
+//}
+
 case class RamTdpStreamConfig[
   ModT <: Data,
   WordT <: Data,
@@ -1693,6 +1728,10 @@ case class RamTdpStreamConfig[
   optIncludeWrByteEn: Boolean=false,
   opt9BitBytes: Boolean=false,
   //optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  //optStallKind: RamTdpStreamStallKind=(
+  //  RamTdpStreamStallKind.IgnoreOppositeAddr
+  //),
+  optStallAddrRange: Option[(Int, Int)]=None,
   optHigherPrioPushPort: Int=0,
   initToZero: Boolean=false,
   arrRamStyleAltera: String="no_rw_check, M10K",
@@ -1706,6 +1745,7 @@ case class RamTdpStreamConfig[
   require(
     optHigherPrioPushPort < numIoVecElems
   )
+
   val ramCfg = (
     RamTrueDualPortConfig(
       wordType=wordType(),
@@ -1841,7 +1881,9 @@ case class RamTdpStream[
   //  io.pop(vecIdx).valid := 
   //}
 
-  val myPortAreaArr = io.push.zipWithIndex.map{case (item, vecIdx) => {
+  //--------
+  // old design!
+  val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
     new ClockingArea(
       clockDomain=ClockDomain.current
     ) {
@@ -1853,71 +1895,113 @@ case class RamTdpStream[
       } else {
         require(false)
       }
+
       def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+
+      def push = io.push(vecIdx)
+      def otherPush = io.push(otherVecIdx)
+      def pop = io.pop(vecIdx)
+      def otherPop = io.pop(otherVecIdx)
+
+      def ramPort = ram.io.vec(vecIdx)
+      def otherRamPort = ram.io.vec(otherVecIdx)
 
       def haveHigherPrioVecIdx = (
         vecIdx == cfg.optHigherPrioPushPort
       )
 
-      ram.io.vec(vecIdx).addr := io.push(vecIdx).addr
+      ramPort.addr := push.addr
 
-      ram.io.vec(vecIdx).rdEn := (
-        io.push(vecIdx).fire
-        && !io.push(vecIdx).isWrite
+      ramPort.rdEn := (
+        push.fire
+        && !push.isWrite
       )
 
-      ram.io.vec(vecIdx).wrEn := (
-        io.push(vecIdx).fire
-        && io.push(vecIdx).isWrite
+      ramPort.wrEn := (
+        push.fire
+        && push.isWrite
       )
 
       if (cfg.optIncludeWrByteEn) {
-        ram.io.vec(vecIdx).wrByteEn := (
-          io.push(vecIdx).byteEn
+        ramPort.wrByteEn := (
+          push.byteEn
         )
       }
 
-      ram.io.vec(vecIdx).wrData := io.push(vecIdx).data
+      ramPort.wrData := push.data
 
-      io.pop(vecIdx).valid.setAsReg() init(False)
-      io.pop(vecIdx).data := ram.io.vec(vecIdx).rdData
+      pop.valid.setAsReg() init(False)
+      pop.data := ramPort.rdData
       if (cfg.optModType_1) {
-        io.pop(vecIdx).modPayload.setAsReg()
+        pop.modPayload.setAsReg()
           .init(
-            io.pop(vecIdx).modPayload.getZero
+            pop.modPayload.getZero
           )
       }
 
-      when (io.pop(vecIdx).fire) {
-        io.pop(vecIdx).valid := False
+      when (pop.fire) {
+        pop.valid := False
       }
       when (
-        //ram.io.vec(vecIdx).rdEn
-        io.push(vecIdx).fire
+        //ramPort.rdEn
+        push.fire
       ) {
-        io.pop(vecIdx).valid := True
+        pop.valid := True
         if (cfg.optModType_1) {
-          io.pop(vecIdx).modPayload := io.push(vecIdx).modPayload
+          pop.modPayload := push.modPayload
         }
       }
+      //val myAddrRange = (
+      //  cfg.optStallKind match {
+      //    case RamTdpStreamStallKind.IgnoreOppositeFullAddr => {
+      //      push.addr.bitsRange
+      //    }
+      //    case RamTdpStreamStallKind.IgnoreOppositeSlicedAddr(
+      //      sliceHi,
+      //      sliceLo,
+      //    ) => {
+      //    }
+      //    case RamTdpStreamStallKind.FullAddr => {
+      //      push.addr.bitsRange
+      //    }
+      //    case RamTdpStreamStallKind.SlicedAddr(
+      //      sliceHi,
+      //      sliceLo,
+      //    ) => {
+      //      sliceHi downto sliceLo
+      //    }
+      //  }
+      //  //3 downto 0
+      //)
+      val myAddrRange = (
+        cfg.optStallAddrRange match {
+          case Some(myAddrRange) => {
+            myAddrRange._1 downto myAddrRange._2
+          }
+          case None => {
+            push.addr.bitsRange
+          }
+        }
+      )
+      val tempRange = push.addr.bitsRange
       //--------
       val myPushReadyCondMost = (
         // *maybe* we still have correct behavior
-        // if we assert `io.push(vecIdx).ready`
+        // if we assert `push.ready`
         // *without* checking whether
-        // `io.push(vecIdx).valid` is asserted?
+        // `push.valid` is asserted?
 
-        //io.push(vecIdx).valid
+        //push.valid
         //&& 
         (
           //--------
-          //!io.pop(vecIdx).valid
-          //|| io.pop(vecIdx).fire
+          //!pop.valid
+          //|| pop.fire
           //--------
           // these produce an equivalent truth table,
           // so go for the one that has (slightly) simpler logic.
           //--------
-          !io.pop(vecIdx).isStall
+          !pop.isStall
           //--------
         )
         && (
@@ -1925,45 +2009,45 @@ case class RamTdpStream[
             (
               RegNext(
                 (
-                  io.push(vecIdx).fire
-                  && io.push(vecIdx).isWrite
+                  push.fire
+                  && push.isWrite
                 ),
                 init=False
               )
               && (
-                io.push(vecIdx).addr
-                === RegNext(io.push(vecIdx).addr)
+                push.addr(myAddrRange)
+                === RegNext(push.addr(myAddrRange))
               )
             )
             || (
               RegNext(
                 (
-                  io.push(otherVecIdx).fire
-                  && io.push(otherVecIdx).isWrite
+                  otherPush.fire
+                  && otherPush.isWrite
                 ),
                 init=False
               )
               && (
-                io.push(vecIdx).addr
-                === RegNext(io.push(otherVecIdx).addr)
+                push.addr(myAddrRange)
+                === RegNext(otherPush.addr(myAddrRange))
               )
             )
           )
         )
       )
       if (haveHigherPrioVecIdx) {
-        io.push(vecIdx).ready := (
+        push.ready := (
           myPushReadyCondMost
         )
       } else { // if (!haveHigherPrioVecIdx)
-        io.push(vecIdx).ready := (
+        push.ready := (
           myPushReadyCondMost
           && (
             (
-              io.push(vecIdx).addr
-              =/= io.push(otherVecIdx).addr
+              push.addr(myAddrRange)
+              =/= otherPush.addr(myAddrRange)
             )
-            || !io.push(otherVecIdx).valid
+            || !otherPush.valid
           )
         )
       }
@@ -1971,6 +2055,296 @@ case class RamTdpStream[
     }
   }}
   //--------
+  // new design, with repeated attempts at reading!
+  //--------
+  //object State
+  //extends SpinalEnum(defaultEncoding=binaryOneHot) {
+  //  val
+  //    IDLE,
+  //    HAZARD
+  //    = newElement();
+  //}
+
+  //val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
+  //  new ClockingArea(
+  //    clockDomain=ClockDomain.current
+  //  ) {
+  //    //--------
+  //    if (vecIdx == 0) {
+  //      setName("myPortAArea")
+  //    } else if (vecIdx == 1) {
+  //      setName("myPortBArea")
+  //    } else {
+  //      require(false)
+  //    }
+
+  //    def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+
+  //    def push = io.push(vecIdx)
+  //    def otherPush = io.push(otherVecIdx)
+  //    def pop = io.pop(vecIdx)
+  //    def otherPop = io.pop(otherVecIdx)
+
+  //    def ramPort = ram.io.vec(vecIdx)
+  //    def otherRamPort = ram.io.vec(otherVecIdx)
+
+  //    def haveHigherPrioVecIdx = (
+  //      vecIdx == cfg.optHigherPrioPushPort
+  //    )
+
+  //    val rSavedPushFlow = RegInit(Flow(push.payload).getZero)
+  //    //val rSavedPushPayload = RegInit(push.payload.getZero)
+  //    //val rState = RegInit(State.IDLE)
+
+  //    //switch (
+  //    //  rState
+  //    //)
+
+  //    val myHaveHazard = Bool()
+
+  //    def handleMyHaveHazardStallForAddr(
+  //      sliceHi: Int,
+  //      sliceLo: Int,
+  //    ): Unit = {
+  //      val myPushAddr = push.addr(sliceHi downto sliceLo)
+  //      val myOtherPushAddr = otherPush.addr(sliceHi downto sliceLo)
+  //      val myRamAddr = ramPort.addr(sliceHi downto sliceLo)
+  //      val myOtherRamAddr = otherRamPort.addr(sliceHi downto sliceLo)
+
+  //      val sharedCond = (
+  //        push.valid
+  //        && (
+  //          (
+  //            RegNext(
+  //              ramPort.wrEn,
+  //              init=False
+  //            )
+  //            && (
+  //              myPushAddr
+  //              === RegNext(
+  //                myRamAddr,
+  //                init=myRamAddr.getZero
+  //              )
+  //            )
+  //          )
+  //          || (
+  //            RegNext(
+  //              otherRamPort.wrEn,
+  //              init=False
+  //            )
+  //            && (
+  //              myPushAddr
+  //              === RegNext(
+  //                myOtherRamAddr,
+  //                init=myOtherRamAddr.getZero
+  //              )
+  //            )
+  //          )
+  //        )
+  //      )
+
+  //      if (haveHigherPrioVecIdx) {
+  //        //myHaveHazard := (
+  //        //  myAddr
+  //        //)
+  //        myHaveHazard := (
+  //          sharedCond
+  //        )
+  //      } else { // if (!haveHigherPrioVecIdx)
+  //        myHaveHazard := (
+  //          sharedCond
+  //          || (
+  //            otherPush.valid
+  //            && (
+  //              myPushAddr
+  //              === myOtherPushAddr
+  //            )
+  //          )
+  //        )
+  //      }
+  //    }
+
+  //    cfg.optStallKind match {
+  //      case RamTdpStreamStallKind.IgnoreOppositeAddr => {
+  //        val sharedCond = (
+  //          RegNext(
+  //            (
+  //              ramPort.wrEn
+  //              || otherRamPort.wrEn
+  //            ),
+  //            init=False
+  //          )
+  //        )
+  //        if (haveHigherPrioVecIdx) {
+  //          myHaveHazard := (
+  //            sharedCond
+  //          )
+  //        } else { // if (!haveHigherPrioVecIdx)
+  //          myHaveHazard := (
+  //            sharedCond
+  //            || otherRamPort.wrEn
+  //          )
+  //        }
+  //      }
+
+  //      case RamTdpStreamStallKind.FullAddr => {
+  //        handleMyHaveHazardStallForAddr(
+  //          sliceHi=ramPort.addr.high,
+  //          sliceLo=0,
+  //        )
+  //      }
+  //      case RamTdpStreamStallKind.SlicedAddr(
+  //        sliceHi, sliceLo
+  //      ) => {
+  //        handleMyHaveHazardStallForAddr(
+  //          sliceHi=sliceHi,
+  //          sliceLo=sliceLo,
+  //        )
+  //      }
+  //    }
+
+  //    //switch (
+  //    //  rSavedPushFlow.fire
+  //    //  ## myHaveHazard
+  //    //) {
+  //    //  is (
+  //    //    // !rSavedPushFlow.fire
+  //    //    // !myHaveHazard
+  //    //    M"00"
+  //    //  ) {
+  //    //  }
+  //    //  is (
+  //    //    // !rSavedPushFlow.fire
+  //    //    // !myHaveHazard
+  //    //    M"01"
+  //    //  ) {
+  //    //  }
+  //    //  is (
+  //    //    // rSavedPushFlow.fire
+  //    //    // !myHaveHazard
+  //    //    M"10"
+  //    //  ) {
+  //    //  }
+  //    //  //is (
+  //    //  //  // rSavedPushFlow.fire
+  //    //  //  // myHaveHazard
+  //    //  //  M"11"
+  //    //  //)
+  //    //  // rSavedPushFlow.fire
+  //    //  // myHaveHazard
+  //    //  default {
+  //    //  }
+  //    //}
+
+  //    //ramPort.addr := push.addr
+
+  //    //ramPort.rdEn := (
+  //    //  push.fire
+  //    //  && !push.isWrite
+  //    //)
+
+  //    //ramPort.wrEn := (
+  //    //  push.fire
+  //    //  && push.isWrite
+  //    //)
+
+  //    //if (cfg.optIncludeWrByteEn) {
+  //    //  ramPort.wrByteEn := push.byteEn
+  //    //}
+
+  //    //ramPort.wrData := push.data
+
+  //    //pop.valid.setAsReg() init(False)
+  //    //pop.data := ramPort.rdData
+  //    //if (cfg.optModType_1) {
+  //    //  pop.modPayload.setAsReg()
+  //    //    .init(
+  //    //      pop.modPayload.getZero
+  //    //    )
+  //    //}
+
+  //    //when (pop.fire) {
+  //    //  pop.valid := False
+  //    //}
+  //    //when (
+  //    //  //ramPort.rdEn
+  //    //  push.fire
+  //    //) {
+  //    //  pop.valid := True
+  //    //  if (cfg.optModType_1) {
+  //    //    pop.modPayload := push.modPayload
+  //    //  }
+  //    //}
+  //    //--------
+  //    //val myPushReadyCondMost = (
+  //    //  // *maybe* we still have correct behavior
+  //    //  // if we assert `push.ready`
+  //    //  // *without* checking whether
+  //    //  // `push.valid` is asserted?
+
+  //    //  //push.valid
+  //    //  //&& 
+  //    //  (
+  //    //    //--------
+  //    //    //!pop.valid
+  //    //    //|| pop.fire
+  //    //    //--------
+  //    //    // these produce an equivalent truth table,
+  //    //    // so go for the one that has (slightly) simpler logic.
+  //    //    //--------
+  //    //    !pop.isStall
+  //    //    //--------
+  //    //  )
+  //    //  && (
+  //    //    !(
+  //    //      (
+  //    //        RegNext(
+  //    //          (
+  //    //            push.fire
+  //    //            && push.isWrite
+  //    //          ),
+  //    //          init=False
+  //    //        )
+  //    //        && (
+  //    //          push.addr
+  //    //          === RegNext(push.addr)
+  //    //        )
+  //    //      )
+  //    //      || (
+  //    //        RegNext(
+  //    //          (
+  //    //            otherPush.fire
+  //    //            && otherPush.isWrite
+  //    //          ),
+  //    //          init=False
+  //    //        )
+  //    //        && (
+  //    //          push.addr
+  //    //          === RegNext(otherPush.addr)
+  //    //        )
+  //    //      )
+  //    //    )
+  //    //  )
+  //    //)
+  //    //if (haveHigherPrioVecIdx) {
+  //    //  push.ready := (
+  //    //    myPushReadyCondMost
+  //    //  )
+  //    //} else { // if (!haveHigherPrioVecIdx)
+  //    //  push.ready := (
+  //    //    myPushReadyCondMost
+  //    //    && (
+  //    //      (
+  //    //        push.addr
+  //    //        =/= otherPush.addr
+  //    //      )
+  //    //      || !otherPush.valid
+  //    //    )
+  //    //  )
+  //    //}
+  //    //--------
+  //  }
+  //}}
   //--------
 }
 
