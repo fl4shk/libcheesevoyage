@@ -24024,6 +24024,10 @@ private[libcheesevoyage] case class LcvBusDataCacheMain(
   val myWithPrefetchArea = (
     cfg.havePrefetch
   ) generate new Area {
+    require(
+      false,
+      "Not yet implemented"
+    )
     val dcache = (
       //LcvBusDataCacheWithTaggedPrefetchWide(cfg=cfg)
       LcvBusDataCacheWithTaggedPrefetchNonWide(cfg=cfg)

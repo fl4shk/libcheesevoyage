@@ -1464,89 +1464,160 @@ case class RamTdpStreamIo[
   )
 }
 
-case class RamTdpStream[
-  ModT <: Data,
-  WordT <: Data,
-](
-  cfg: RamTdpStreamConfig[ModT, WordT],
-) extends Component {
-  //--------
-  val io = RamTdpStreamIo(cfg=cfg)
-  //--------
-  val ramArr = Array.fill(cfg.numRams)(
-    RamTrueDualPort(
-      cfg=cfg.ramCfg
-    )
-  )
-  //--------
-  val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
-    new ClockingArea(
-      clockDomain=ClockDomain.current
-    ) {
-      //--------
-      if (vecIdx == 0) {
-        setName("myPortAArea")
-      } else if (vecIdx == 1) {
-        setName("myPortBArea")
-      } else {
-        require(false)
-      }
-
-      def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
-
-      def push = io.push(vecIdx)
-      def otherPush = io.push(otherVecIdx)
-      def pop = io.pop(vecIdx)
-      def otherPop = io.pop(otherVecIdx)
-
-
-      def haveHigherPrioVecIdx = (
-        vecIdx == cfg.optHigherPrioPushPort
-      )
-
-      pop.valid.setAsReg() init(False)
-      if (cfg.optModType_1) {
-        pop.payload.head.modPayload.setAsReg()
-          .init(pop.payload.head.modPayload.getZero)
-      }
-
-      when (pop.fire) {
-        pop.valid := False
-      }
-      when (
-        //ramPort.rdEn
-        push.fire
-      ) {
-        pop.valid := True
-        if (cfg.optModType_1) {
-          pop.payload.head.modPayload := push.payload.head.modPayload
-        }
-      }
-
-      val myAddrRange = (
-        cfg.optStallAddrRange match {
-          case Some(myAddrRange) => {
-            myAddrRange._1 downto myAddrRange._2
-          }
-          case None => {
-            push.payload.head.addr.bitsRange
-          }
-        }
-      )
-
-      ramArr.zipWithIndex.foreach{case (ram, ramIdx) => {
-        def pushPayload = push.payload(ramIdx)
-        def popPayload = pop.payload(ramIdx)
-        def ramPort = ram.io.vec(vecIdx)
-        def otherRamPort = ram.io.vec(otherVecIdx)
-
-        ramPort.wrData := pushPayload.data
-
-        popPayload.data := ramPort.rdData
-      }}
-    }
-  }}
-}
+//case class RamTdpStream[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  cfg: RamTdpStreamConfig[ModT, WordT],
+//) extends Component {
+//  //--------
+//  val io = RamTdpStreamIo(cfg=cfg)
+//  //--------
+//  val ramArr = Array.fill(cfg.numRams)(
+//    RamTrueDualPort(
+//      cfg=cfg.ramCfg
+//    )
+//  )
+//  //--------
+//  val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
+//    new ClockingArea(
+//      clockDomain=ClockDomain.current
+//    ) {
+//      //--------
+//      if (vecIdx == 0) {
+//        setName("myPortAArea")
+//      } else if (vecIdx == 1) {
+//        setName("myPortBArea")
+//      } else {
+//        require(false)
+//      }
+//
+//      def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+//
+//      def push = io.push(vecIdx)
+//      def otherPush = io.push(otherVecIdx)
+//      def pop = io.pop(vecIdx)
+//      def otherPop = io.pop(otherVecIdx)
+//
+//
+//      def haveHigherPrioVecIdx = (
+//        vecIdx == cfg.optHigherPrioPushPort
+//      )
+//
+//      pop.valid.setAsReg() init(False)
+//
+//      if (cfg.optModType_1) {
+//        pop.payload.head.modPayload.setAsReg()
+//          .init(pop.payload.head.modPayload.getZero)
+//      }
+//
+//      when (pop.fire) {
+//        pop.valid := False
+//      }
+//      when (
+//        //ramPort.rdEn
+//        push.fire
+//      ) {
+//        pop.valid := True
+//        if (cfg.optModType_1) {
+//          pop.payload.head.modPayload := push.payload.head.modPayload
+//        }
+//      }
+//
+//      val myAddrRange = (
+//        cfg.optStallAddrRange match {
+//          case Some(myAddrRange) => {
+//            myAddrRange._1 downto myAddrRange._2
+//          }
+//          case None => {
+//            push.payload.head.addr.bitsRange
+//          }
+//        }
+//      )
+//
+//      ramArr.zipWithIndex.foreach{case (ram, ramIdx) => {
+//        def pushPayload = push.payload(ramIdx)
+//        def otherPushPayload = otherPush.payload(ramIdx)
+//        def popPayload = pop.payload(ramIdx)
+//        def otherPopPayload = otherPop.payload(ramIdx)
+//
+//        def ramPort = ram.io.vec(vecIdx)
+//        def otherRamPort = ram.io.vec(otherVecIdx)
+//
+//        ramPort.wrData := pushPayload.data
+//
+//        popPayload.data := ramPort.rdData
+//
+//        val myPushReadyCondMost = (
+//          // *maybe* we still have correct behavior
+//          // if we assert `push.ready`
+//          // *without* checking whether
+//          // `push.valid` is asserted?
+//
+//          //push.valid
+//          //&& 
+//          (
+//            //--------
+//            //!pop.valid
+//            //|| pop.fire
+//            //--------
+//            // these produce an equivalent truth table,
+//            // so go for the one that has (slightly) simpler logic.
+//            //--------
+//            !pop.isStall
+//            //--------
+//          )
+//          && (
+//            !(
+//              (
+//                RegNext(
+//                  (
+//                    push.fire
+//                    && pushPayload.isWrite
+//                  ),
+//                  init=False
+//                )
+//                && (
+//                  pushPayload.addr(myAddrRange)
+//                  === RegNext(pushPayload.addr(myAddrRange))
+//                )
+//              )
+//              || (
+//                RegNext(
+//                  (
+//                    otherPush.fire
+//                    && otherPushPayload.isWrite
+//                  ),
+//                  init=False
+//                )
+//                && (
+//                  pushPayload.addr(myAddrRange)
+//                  === RegNext(otherPushPayload.addr(myAddrRange))
+//                )
+//              )
+//            )
+//          )
+//        )
+//        if (haveHigherPrioVecIdx) {
+//          push.ready := (
+//            myPushReadyCondMost
+//          )
+//        } else { // if (!haveHigherPrioVecIdx)
+//          push.ready := (
+//            myPushReadyCondMost
+//            && (
+//              (
+//                pushPayload.addr(myAddrRange)
+//                =/= otherPushPayload.addr(myAddrRange)
+//              )
+//              || !otherPush.valid
+//            )
+//          )
+//        }
+//      }}
+//    }
+//  }}
+//}
 
 //--------
 // BEGIN: old `RamTrueDualPort` stuff!
