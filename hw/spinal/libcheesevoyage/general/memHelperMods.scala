@@ -55,6 +55,21 @@ object RamTdpPipeImplConfig {
       ).toInt
     )
   }
+  def calcVecElemBitWidth(
+    elem: Data,
+    opt9BitBytes: Boolean,
+  ): Int = {
+    val byteWidth = (
+      if (!opt9BitBytes) (8) else (9)
+    )
+    return (
+      (
+        ceil(
+          elem.getBitsWidth.toDouble / byteWidth.toDouble
+        ).toLong * byteWidth
+      ).toInt
+    )
+  }
 }
 
 //sealed trait RamTdpPipeFwdKind
@@ -835,54 +850,40 @@ case class RamSdpPipe[
 //  //--------
 //}
 
-sealed trait RamTrueDualPortFwdKind
-object RamTrueDualPortFwdKind {
-  case object NoFwd extends RamTrueDualPortFwdKind
-  case object SamePortOnly extends RamTrueDualPortFwdKind
-  case object OppositePortOnly extends RamTrueDualPortFwdKind
-  case class EitherPort(
-    duplWriteHigherPrio: (Boolean, Boolean) = (false, true),
-  ) extends RamTrueDualPortFwdKind {
-  }
-}
-
 private[libcheesevoyage] case class RamTrueDualPortImplConfig(
-  bytesPerWord: Int,
+  //bytesPerWord: Int,
+  elemWidth: Int,
   depth: Int,
-  optIncludeWrByteEn: Boolean=false,
-  opt9BitBytes: Boolean=false,
-  //optWrHistLength: Int=1,
-  //initBigInt: Option[Seq[BigInt]]=None,
-  optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  //optIncludeWrByteEn: Boolean=false,
+  //opt9BitBytes: Boolean=false,
+  ////optWrHistLength: Int=1,
+  ////initBigInt: Option[Seq[BigInt]]=None,
+  //optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
   initToZero: Boolean=false,
   arrRamStyleAltera: String="no_rw_check, M10K",
   arrRamStyleXilinx: String="block",
   arrRwAddrCollisionXilinx: String="",
 ) {
+  //require(
+  //  bytesPerWord >= 1
+  //)
+
   require(
-    bytesPerWord >= 1
+    elemWidth >= 1
   )
   require(
     depth >= 1
   )
-  val byteWidth = (
-    if (!opt9BitBytes) (8) else (9)
-  )
-  val wordWidth = (
-    byteWidth * bytesPerWord
-  )
+  //val byteWidth = (
+  //  if (!opt9BitBytes) (8) else (9)
+  //)
+  //val wordWidth = (
+  //  byteWidth * bytesPerWord
+  //)
 }
 
 object RamTrueDualPortImplConfig {
-  def calcElemBytesPerWord(
-    elem: Data,
-    opt9BitBytes: Boolean,
-  ): Int = {
-    RamTdpPipeImplConfig.calcElemBytesPerWord(
-      elem=elem,
-      opt9BitBytes=opt9BitBytes
-    )
-  }
+  def numIoVecElems = 2
 }
 
 case class RamTrueDualPortIoElem[
@@ -895,11 +896,11 @@ case class RamTrueDualPortIoElem[
   val wrEn = in(Bool())
   val addr = in(UInt(log2Up(implCfg.depth) bits))
 
-  val wrByteEn = (
-    implCfg.optIncludeWrByteEn
-  ) generate (
-    in(Bits(implCfg.bytesPerWord bits))
-  )
+  //val wrByteEn = (
+  //  implCfg.optIncludeWrByteEn
+  //) generate (
+  //  in(Bits(implCfg.bytesPerWord bits))
+  //)
   val wrData = in(wordType())
 
   val rdEn = (
@@ -919,7 +920,7 @@ case class RamTrueDualPortImplIo[
 ) extends Bundle {
   //val a = RamTrueDualPortIoElem(cfg=cfg)
   //val b = RamTrueDualPortIoElem(cfg=cfg)
-  val vec = Vec.fill(2)(
+  val vec = Vec.fill(RamTrueDualPortImplConfig.numIoVecElems)(
     RamTrueDualPortIoElem(
       wordType=wordType(),
       implCfg=implCfg,
@@ -932,16 +933,17 @@ private[libcheesevoyage] case class RamTrueDualPortImpl(
   cfg: RamTrueDualPortImplConfig
 ) extends Component {
   val io = RamTrueDualPortImplIo(
-    wordType=Bits(cfg.wordWidth bits),
+    wordType=Bits(cfg.elemWidth bits),
     implCfg=cfg
   )
 
   //def wordType = cfg.wordType
-  def byteWidth = cfg.byteWidth
-  def bytesPerWord = cfg.bytesPerWord
-  def wordWidth = cfg.wordWidth
+  //def byteWidth = cfg.byteWidth
+  //def bytesPerWord = cfg.bytesPerWord
+  //def wordWidth = cfg.wordWidth
+  def elemWidth = cfg.elemWidth
   def depth = cfg.depth
-  def optIncludeWrByteEn = cfg.optIncludeWrByteEn
+  //def optIncludeWrByteEn = cfg.optIncludeWrByteEn
 
   //def init = cfg.init
   //def initBigInt = cfg.initBigInt
@@ -949,9 +951,29 @@ private[libcheesevoyage] case class RamTrueDualPortImpl(
   def arrRamStyleXilinx = cfg.arrRamStyleXilinx
   def arrRwAddrCollisionXilinx = cfg.arrRwAddrCollisionXilinx
 
-  val memArr = Array.fill(bytesPerWord)({
+  //val memArr = Array.fill(bytesPerWord)({
+  //  val temp = Mem(
+  //    wordType=Bits(byteWidth bits),
+  //    wordCount=depth,
+  //  )
+  //    .addAttribute("ramstyle", arrRamStyleAltera)
+  //    .addAttribute("ram_style", arrRamStyleXilinx)
+  //    .addAttribute("rw_addr_collision", arrRwAddrCollisionXilinx)
+
+  //  if (cfg.initToZero) {
+  //    temp.initBigInt({
+  //      val myArr = new ArrayBuffer[BigInt]()
+  //      for (idx <- 0 until depth) {
+  //        myArr += BigInt(0)
+  //      }
+  //      myArr
+  //    })
+  //  }
+  //  temp
+  //})
+  val mem = {
     val temp = Mem(
-      wordType=Bits(byteWidth bits),
+      wordType=Bits(elemWidth bits),
       wordCount=depth,
     )
       .addAttribute("ramstyle", arrRamStyleAltera)
@@ -968,7 +990,7 @@ private[libcheesevoyage] case class RamTrueDualPortImpl(
       })
     }
     temp
-  })
+  }
 
   val myPortAreaArr = io.vec.zipWithIndex.map{
     case (item, vecIdx) => {
@@ -984,9 +1006,10 @@ private[libcheesevoyage] case class RamTrueDualPortImpl(
         }
 
         val myDataOutFromRd = (
-          Vec.fill(bytesPerWord)(
-            Bits(byteWidth bits)
-          )
+          //Vec.fill(bytesPerWord)(
+          //  Bits(byteWidth bits)
+          //)
+          Bits(elemWidth bits)
         )
 
         //item.rdData.setAsReg() init(item.rdData.getZero)
@@ -995,48 +1018,62 @@ private[libcheesevoyage] case class RamTrueDualPortImpl(
         //)
         //item.rdData := RegNext(item.rdData)
 
-        memArr.zipWithIndex.foreach{
-          case(mem, memIdx) => {
-            val myDataRange = (
-              (memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth
-            )
-            mem.write(
-              address=item.addr,
-              data=item.wrData(myDataRange),
-              enable=(
-                if (optIncludeWrByteEn) (
-                  item.wrEn && item.wrByteEn(memIdx)
-                ) else (
-                  item.wrEn
-                )
-              ),
-            )
-            myDataOutFromRd(memIdx) := (
-              mem.readSync(
-                address=item.addr,
-                //enable=(
-                //  //item.rdEn
-                //  !item.wrEn
-                //),
-              ).asBits
-            )
+        //memArr.zipWithIndex.foreach{
+        //  case(mem, memIdx) => {
+        //    val myDataRange = (
+        //      (memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth
+        //    )
+        //    mem.write(
+        //      address=item.addr,
+        //      data=item.wrData(myDataRange),
+        //      enable=(
+        //        if (optIncludeWrByteEn) (
+        //          item.wrEn && item.wrByteEn(memIdx)
+        //        ) else (
+        //          item.wrEn
+        //        )
+        //      ),
+        //    )
+        //    myDataOutFromRd(memIdx) := (
+        //      mem.readSync(
+        //        address=item.addr,
+        //        //enable=(
+        //        //  //item.rdEn
+        //        //  !item.wrEn
+        //        //),
+        //      ).asBits
+        //    )
 
-            //when (
-            //  RegNext(
-            //    item.rdEn,
-            //    init=False
-            //  )
-            //) {
-            //  item.rdData(myDataRange) := myDataOutFromRd(memIdx)
-            //}
-            item.rdData(myDataRange) := myDataOutFromRd(memIdx)
-          }
-        }
+        //    //when (
+        //    //  RegNext(
+        //    //    item.rdEn,
+        //    //    init=False
+        //    //  )
+        //    //) {
+        //    //  item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+        //    //}
+        //    item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+        //  }
+        //}
+        mem.write(
+          address=item.addr,
+          data=item.wrData,
+          enable=item.wrEn,
+        )
+        myDataOutFromRd := (
+          mem.readSync(
+            address=item.addr,
+            //enable=(
+            //  //item.rdEn
+            //  !item.wrEn
+            //),
+          ).asBits
+        )
+        item.rdData := myDataOutFromRd
       }
     }
   }
 }
-
 object RamTrueDualPortImplTestSpinalConfig {
   def spinal = SpinalConfig(
     targetDirectory="hw/gen",
@@ -1051,11 +1088,12 @@ object RamTrueDualPortImplTestToVerilog extends App {
   RamTrueDualPortImplTestSpinalConfig.spinal.generateVerilog{
     val top = RamTrueDualPortImpl(
       cfg=RamTrueDualPortImplConfig(
-        bytesPerWord=2,
+        elemWidth=8,
         depth=1024,
-        optIncludeWrByteEn=true,
-        opt9BitBytes=false,
+        //optIncludeWrByteEn=true,
+        //opt9BitBytes=false,
         //optWrHistLength=1,
+        initToZero=true,
         arrRamStyleAltera="no_rw_check, M10K",
         arrRamStyleXilinx="block",
         arrRwAddrCollisionXilinx="",
@@ -1071,30 +1109,56 @@ object RamTrueDualPortImplTestToVerilog extends App {
   }
 }
 
+sealed trait RamTrueDualPortFwdKind
+object RamTrueDualPortFwdKind {
+  case object NoFwd extends RamTrueDualPortFwdKind
+  case object SamePortOnly extends RamTrueDualPortFwdKind
+  case object OppositePortOnly extends RamTrueDualPortFwdKind
+  case class EitherPort(
+    duplWriteHigherPrio: (Boolean, Boolean) = (false, true),
+  ) extends RamTrueDualPortFwdKind {
+  }
+}
+
 case class RamTrueDualPortConfig[
   WordT <: Data
 ](
   wordType: HardType[WordT],
+  //chunksPerWord: Int=1,
   depth: Int,
-  optIncludeWrByteEn: Boolean=false,
-  opt9BitBytes: Boolean=false,
+  //optIncludeWrByteEn: Boolean=false,
+  //opt9BitBytes: Boolean=false,
   optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
   initToZero: Boolean=false,
   arrRamStyleAltera: String="no_rw_check, M10K",
   arrRamStyleXilinx: String="block",
   arrRwAddrCollisionXilinx: String="",
 ) {
+  //require(
+  //  chunksPerWord > 0
+  //)
+
+  require(
+    optFwdKind == RamTrueDualPortFwdKind.NoFwd,
+    s"Not yet implemented"
+  )
+
+  def numIoVecElems = RamTrueDualPortImplConfig.numIoVecElems
+
   val implCfg = (
     RamTrueDualPortImplConfig(
-      bytesPerWord=(
-        RamTrueDualPortImplConfig.calcElemBytesPerWord(
-          elem=wordType(),
-          opt9BitBytes=opt9BitBytes,
-        )
+      //bytesPerWord=(
+      //  RamTrueDualPortImplConfig.calcElemBytesPerWord(
+      //    elem=wordType(),
+      //    opt9BitBytes=opt9BitBytes,
+      //  )
+      //),
+      elemWidth=(
+        wordType().getBitsWidth
       ),
       depth=depth,
-      optIncludeWrByteEn=optIncludeWrByteEn,
-      opt9BitBytes=opt9BitBytes,
+      //optIncludeWrByteEn=optIncludeWrByteEn,
+      //opt9BitBytes=opt9BitBytes,
       initToZero=initToZero,
       arrRamStyleAltera=arrRamStyleAltera,
       arrRamStyleXilinx=arrRamStyleXilinx,
@@ -1108,7 +1172,7 @@ case class RamTrueDualPortIo[
 ](
   cfg: RamTrueDualPortConfig[WordT],
 ) extends Bundle {
-  val vec = Vec.fill(2)(
+  val vec = Vec.fill(cfg.numIoVecElems)(
     RamTrueDualPortIoElem(
       wordType=cfg.wordType(),
       implCfg=cfg.implCfg,
@@ -1133,9 +1197,9 @@ case class RamTrueDualPort[
 
     impl.io.vec(vecIdx).wrEn := io.vec(vecIdx).wrEn
 
-    if (cfg.optIncludeWrByteEn) {
-      impl.io.vec(vecIdx).wrByteEn := io.vec(vecIdx).wrByteEn
-    }
+    //if (cfg.optIncludeWrByteEn) {
+    //  impl.io.vec(vecIdx).wrByteEn := io.vec(vecIdx).wrByteEn
+    //}
 
     //io.vec(vecIdx).rdData.assignFromBits(
     //  impl.io.vec(vecIdx).rdData
@@ -1196,456 +1260,8 @@ case class RamTrueDualPort[
       }
     }
   }
-  val mySamePortOnlyFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.SamePortOnly
-  ) generate new Area {
-    for (vecIdx <- 0 until io.vec.size) {
-      def myItemRdEn = io.vec(vecIdx).rdEn
-      def myItemRdData = io.vec(vecIdx).rdData
-
-      def myItemAddr = io.vec(vecIdx).addr
-      def myItemWrEn = io.vec(vecIdx).wrEn
-      def myItemWrData = io.vec(vecIdx).wrData
-      def myItemWrByteEn = io.vec(vecIdx).wrByteEn
-
-      def myImplRdData = impl.io.vec(vecIdx).rdData
-
-      //myItemRdData := RegNext(
-      //  myItemRdData,
-      //  //init=myItemRdData.getZero
-      //)
-
-      if (myItemWrByteEn == null) {
-        switch (
-          RegNext(
-            myItemRdEn,
-            init=False
-          )
-          ## (
-            RegNext(
-              (
-                myItemWrEn
-                && myItemAddr === myItemAddr
-              ),
-              init=False
-            )
-          )
-        ) {
-          is (M"10") {
-            //myItemRdData.assignFromBits(myImplRdData)
-            myItemRdData.assignFromBits(
-              myImplRdData.asUInt.resize(
-                myItemRdData.getBitsWidth
-              ).asBits
-            )
-          }
-          is (M"11") {
-            myItemRdData := RegNext(myItemWrData)
-          }
-          default {
-            myItemRdData := RegNext(myItemRdData)
-          }
-        }
-      } else {
-        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
-
-        myItemRdData.assignFromBits(
-          myTempRdData.asUInt.resize(
-            myItemRdData.getBitsWidth
-          ).asBits
-        )
-        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
-          val myDataRange = (
-            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
-            downto byteIdx * cfg.implCfg.byteWidth
-          )
-          switch (
-            RegNext(
-              myItemRdEn,
-              init=False
-            )
-            ## (
-              RegNext(
-                (
-                  myItemWrEn
-                  && myItemWrByteEn(byteIdx)
-                  && myItemAddr === myItemAddr
-                ),
-                init=False
-              )
-            )
-          ) {
-            is (M"10") {
-              myTempRdData(myDataRange).assignFromBits(
-                myImplRdData(myDataRange)
-              )
-            }
-            is (M"11") {
-              myTempRdData(myDataRange) := (
-                RegNext(myItemWrData.asBits(myDataRange))
-              )
-            }
-            default {
-              myTempRdData(myDataRange) := (
-                RegNext(myTempRdData(myDataRange))
-              )
-            }
-          }
-        }
-      }
-
-      //when (
-      //  RegNext(
-      //    myItemRdEn,
-      //    init=False
-      //  )
-      //) {
-      //  myItemRdData.assignFromBits(myImplRdData)
-      //}
-    }
-  }
-
-  val myOppositePortOnlyFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.OppositePortOnly
-  ) generate new Area {
-    for (vecIdx <- 0 until io.vec.size) {
-      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
-
-      def myItemRdEn = io.vec(vecIdx).rdEn
-      //def myOtherRdEn = io.vec(myOtherVecIdx).rdEn
-
-      def myItemRdData = io.vec(vecIdx).rdData
-
-      def myItemAddr = io.vec(vecIdx).addr
-      def myOtherAddr = io.vec(myOtherVecIdx).addr
-      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
-      def myOtherWrData = io.vec(myOtherVecIdx).wrData
-      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
-
-      def myImplRdData = impl.io.vec(vecIdx).rdData
-
-      if (myOtherWrByteEn == null) {
-        switch (
-          RegNext(
-            myItemRdEn,
-            init=False
-          )
-          ## (
-            myOtherWrEn
-            && (
-              RegNext(
-                myItemAddr,
-                init=myItemAddr.getZero
-              )
-              === myOtherAddr
-            )
-          )
-          ## (
-            RegNext(
-              (
-                myOtherWrEn
-                && myItemAddr === myOtherAddr
-              ),
-              init=False
-            )
-          )
-        ) {
-          is (M"100") {
-            myItemRdData.assignFromBits(
-              myImplRdData.asUInt.resize(
-                myItemRdData.getBitsWidth
-              ).asBits
-            )
-          }
-          is (M"11-") {
-            myItemRdData := myOtherWrData
-          }
-          is (M"101") {
-            myItemRdData := RegNext(myOtherWrData)
-          }
-          default {
-            myItemRdData := RegNext(myItemRdData)
-          }
-        }
-      } else {
-        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
-
-        myItemRdData.assignFromBits(
-          myTempRdData.asUInt.resize(
-            myItemRdData.getBitsWidth
-          ).asBits
-        )
-        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
-          val myDataRange = (
-            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
-            downto byteIdx * cfg.implCfg.byteWidth
-          )
-          switch (
-            RegNext(
-              myItemRdEn,
-              init=False
-            )
-            ## (
-              myOtherWrEn
-              && myOtherWrByteEn(byteIdx)
-              && (
-                RegNext(
-                  myItemAddr,
-                  init=myItemAddr.getZero
-                )
-                === myOtherAddr
-              )
-            )
-            ## (
-              RegNext(
-                (
-                  myOtherWrEn
-                  && myOtherWrByteEn(byteIdx)
-                  && myItemAddr === myOtherAddr
-                ),
-                init=False
-              )
-            )
-          ) {
-            is (M"100") {
-              myTempRdData(myDataRange).assignFromBits(
-                myImplRdData(myDataRange)
-              )
-            }
-            is (M"11-") {
-              myTempRdData(myDataRange) := (
-                myOtherWrData.asBits(myDataRange)
-              )
-            }
-            is (M"101") {
-              myTempRdData(myDataRange) := (
-                RegNext(myOtherWrData.asBits(myDataRange))
-              )
-            }
-            default {
-              myTempRdData(myDataRange) := (
-                RegNext(myTempRdData(myDataRange))
-              )
-            }
-          }
-        }
-      }
-    }
-  }
-
-  def mkEitherPortFwdArea(
-    duplWriteHigherPrio: (Boolean, Boolean)
-  ) = new Area {
-    for (vecIdx <- 0 until io.vec.size) {
-      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
-
-      def myHiPrioVecIdx = (
-        if (vecIdx == 0) (
-          if (!duplWriteHigherPrio._1) (
-            0
-          ) else (
-            1
-          )
-        ) else ( // if (vecIdx == 1)
-          if (!duplWriteHigherPrio._2) (
-            0
-          ) else (
-            1
-          )
-        )
-      )
-
-      def myLoPrioVecIdx = (
-        (myHiPrioVecIdx + 1) % io.vec.size
-      )
-
-      def myItemRdEn = io.vec(vecIdx).rdEn
-      def myItemRdData = io.vec(vecIdx).rdData
-      def myItemAddr = io.vec(vecIdx).addr
-
-      def myOtherAddr = io.vec(myOtherVecIdx).addr
-      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
-      def myOtherWrData = io.vec(myOtherVecIdx).wrData
-      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
-
-      def myHiPrioAddr = io.vec(myHiPrioVecIdx).addr
-      def myHiPrioWrEn = io.vec(myHiPrioVecIdx).wrEn
-      def myHiPrioWrData = io.vec(myHiPrioVecIdx).wrData
-      def myHiPrioWrByteEn = io.vec(myHiPrioVecIdx).wrByteEn
-
-      def myLoPrioAddr = io.vec(myLoPrioVecIdx).addr
-      def myLoPrioWrEn = io.vec(myLoPrioVecIdx).wrEn
-      def myLoPrioWrData = io.vec(myLoPrioVecIdx).wrData
-      def myLoPrioWrByteEn = io.vec(myLoPrioVecIdx).wrByteEn
-
-      def myImplRdData = impl.io.vec(vecIdx).rdData
-
-      if (myOtherWrByteEn == null) {
-        switch (
-          RegNext(
-            myItemRdEn,
-            init=False
-          )
-          ## (
-            myOtherWrEn
-            && (
-              RegNext(
-                myItemAddr,
-                init=myItemAddr.getZero
-              )
-              === myOtherAddr
-            )
-          )
-          ## (
-            RegNext(
-              (
-                myHiPrioWrEn
-                && myItemAddr === myHiPrioAddr
-              ),
-              init=False
-            )
-          )
-          ## (
-            RegNext(
-              (
-                myLoPrioWrEn
-                && myItemAddr === myLoPrioAddr
-              ),
-              init=False
-            )
-          )
-        ) {
-          is (M"1000") {
-            //myItemRdData.assignFromBits(myImplRdData)
-            myItemRdData.assignFromBits(
-              myImplRdData.asUInt.resize(
-                myItemRdData.getBitsWidth
-              ).asBits
-            )
-          }
-          is (M"11--") {
-            myItemRdData := myOtherWrData
-          }
-          is (M"101-") {
-            myItemRdData := RegNext(myHiPrioWrData)
-          }
-          is (M"1001") {
-            myItemRdData := RegNext(myLoPrioWrData)
-          }
-          default {
-            myItemRdData := RegNext(myItemRdData)
-          }
-        }
-      } else {
-        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
-
-        myItemRdData.assignFromBits(
-          myTempRdData.asUInt.resize(
-            myItemRdData.getBitsWidth
-          ).asBits
-        )
-        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
-          val myDataRange = (
-            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
-            downto byteIdx * cfg.implCfg.byteWidth
-          )
-          switch (
-            RegNext(
-              myItemRdEn,
-              init=False
-            )
-            ## (
-              myOtherWrEn
-              && myOtherWrByteEn(byteIdx)
-              && (
-                RegNext(
-                  myItemAddr,
-                  init=myItemAddr.getZero
-                )
-                === myOtherAddr
-              )
-            )
-            ## (
-              RegNext(
-                (
-                  myHiPrioWrEn
-                  && myHiPrioWrByteEn(byteIdx)
-                  && myItemAddr === myHiPrioAddr
-                ),
-                init=False
-              )
-            )
-            ## (
-              RegNext(
-                (
-                  myLoPrioWrEn
-                  && myLoPrioWrByteEn(byteIdx)
-                  && myItemAddr === myLoPrioAddr
-                ),
-                init=False
-              )
-            )
-          ) {
-            is (M"1000") {
-              myTempRdData(myDataRange).assignFromBits(
-                myImplRdData(myDataRange)
-              )
-            }
-            is (M"11--") {
-              myTempRdData(myDataRange) := (
-                myOtherWrData.asBits(myDataRange)
-              )
-            }
-            is (M"101-") {
-              myTempRdData(myDataRange) := (
-                RegNext(myHiPrioWrData.asBits(myDataRange))
-              )
-            }
-            is (M"1001") {
-              myTempRdData(myDataRange) := (
-                RegNext(myLoPrioWrData.asBits(myDataRange))
-              )
-            }
-            default {
-              myTempRdData(myDataRange) := (
-                RegNext(myTempRdData(myDataRange))
-              )
-            }
-          }
-        }
-      }
-    }
-  }
-
-  val myEitherPortFalseFalseFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, false)
-  ) generate (
-    mkEitherPortFwdArea(
-      duplWriteHigherPrio=(false, false)
-    )
-  )
-  val myEitherPortFalseTrueFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, true)
-  ) generate (
-    mkEitherPortFwdArea(
-      duplWriteHigherPrio=(false, true)
-    )
-  )
-  val myEitherPortTrueFalseFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, false)
-  ) generate (
-    mkEitherPortFwdArea(
-      duplWriteHigherPrio=(true, false)
-    )
-  )
-  val myEitherPortTrueTrueFwdArea = (
-    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, true)
-  ) generate (
-    mkEitherPortFwdArea(
-      duplWriteHigherPrio=(true, true)
-    )
-  )
 }
+
 object RamTrueDualPortTestSpinalConfig {
   def spinal = SpinalConfig(
     targetDirectory="hw/gen",
@@ -1663,9 +1279,9 @@ object RamTrueDualPortTestToVerilog extends App {
         //bytesPerWord=2,
         wordType=Bits(16 bits),
         depth=1024,
-        optIncludeWrByteEn=true,
-        opt9BitBytes=false,
-        optFwdKind=RamTrueDualPortFwdKind.EitherPort(false, false),
+        //optIncludeWrByteEn=true,
+        //opt9BitBytes=false,
+        optFwdKind=RamTrueDualPortFwdKind.NoFwd,
         //optWrHistLength=1,
         arrRamStyleAltera="no_rw_check, M10K",
         arrRamStyleXilinx="block",
@@ -1681,42 +1297,6 @@ object RamTrueDualPortTestToVerilog extends App {
     top
   }
 }
-
-//sealed trait RamTdpStreamStallKind
-//object RamTdpStreamStallKind {
-//  case object IgnoreOppositeAddr extends RamTdpStreamStallKind
-//  case object EitherPort extends RamTdpStreamStallKind
-//  //case object AnyWriteSamePortOnly extends RamTdpStreamStallKind
-//}
-
-//object RamTdpStreamStallKind {
-//  case object IgnoreOppositeFullAddr extends RamTdpStreamStallKind
-//  case class IgnoreOppositeSlicedAddr(
-//    sliceHi: Int,
-//    sliceLo: Int
-//  ) extends RamTdpStreamStallKind {
-//  }
-//  case object FullAddr extends RamTdpStreamStallKind
-//  case class SlicedAddr(
-//    sliceHi: Int,
-//    sliceLo: Int,
-//  ) extends RamTdpStreamStallKind {
-//  }
-//
-//  //case class Priority(
-//  //  higherPrioPushPort: Int=0, 
-//  //) extends RamTdpStreamStallKind {
-//  //  def numIoVecElems = 2
-//
-//  //  require(
-//  //    higherPrioPushPort >= 0
-//  //  )
-//  //  require(
-//  //    higherPrioPushPort < numIoVecElems
-//  //  )
-//  //}
-//}
-
 case class RamTdpStreamConfig[
   ModT <: Data,
   WordT <: Data,
@@ -1724,13 +1304,14 @@ case class RamTdpStreamConfig[
   optModType_1: Boolean,
   optModType_2: HardType[ModT],
   wordType: HardType[WordT],
+  numRams: Int,
   depth: Int,
-  optIncludeWrByteEn: Boolean=false,
-  opt9BitBytes: Boolean=false,
-  //optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
-  //optStallKind: RamTdpStreamStallKind=(
-  //  RamTdpStreamStallKind.IgnoreOppositeAddr
-  //),
+  //optIncludeWrByteEn: Boolean=false,
+  //opt9BitBytes: Boolean=false,
+  ////optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+  ////optStallKind: RamTdpStreamStallKind=(
+  ////  RamTdpStreamStallKind.IgnoreOppositeAddr
+  ////),
   optStallAddrRange: Option[(Int, Int)]=None,
   optHigherPrioPushPort: Int=0,
   initToZero: Boolean=false,
@@ -1738,20 +1319,23 @@ case class RamTdpStreamConfig[
   arrRamStyleXilinx: String="block",
   arrRwAddrCollisionXilinx: String="",
 ) {
-  def numIoVecElems = 2
+  def numIoVecElems = RamTrueDualPortImplConfig.numIoVecElems
   require(
     optHigherPrioPushPort >= 0
   )
   require(
     optHigherPrioPushPort < numIoVecElems
   )
+  require(
+    numRams >= 1
+  )
 
   val ramCfg = (
     RamTrueDualPortConfig(
       wordType=wordType(),
       depth=depth,
-      optIncludeWrByteEn=optIncludeWrByteEn,
-      opt9BitBytes=opt9BitBytes,
+      //optIncludeWrByteEn=optIncludeWrByteEn,
+      //opt9BitBytes=opt9BitBytes,
       optFwdKind=RamTrueDualPortFwdKind.NoFwd,
       initToZero=initToZero,
       arrRamStyleAltera=arrRamStyleAltera,
@@ -1782,7 +1366,8 @@ case class RamTdpStreamPushPayload[
   ModT <: Data,
   WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[ModT, WordT]
+  cfg: RamTdpStreamConfig[ModT, WordT],
+  optIncludeModPayload: Boolean,
 ) extends Bundle {
   def implCfg = cfg.ramCfg.implCfg
   
@@ -1790,26 +1375,30 @@ case class RamTdpStreamPushPayload[
   val addr = UInt(log2Up(implCfg.depth) bits)
   val isWrite = Bool()
 
-  val byteEn = (
-    implCfg.optIncludeWrByteEn
-  ) generate (
-    Bits(implCfg.bytesPerWord bits)
-  )
+  //val byteEn = (
+  //  implCfg.optIncludeWrByteEn
+  //) generate (
+  //  Bits(implCfg.bytesPerWord bits)
+  //)
 
   val modPayload = (
     cfg.optModType_1
+    && optIncludeModPayload
   ) generate (
     cfg.optModType_2()
   )
 }
+
 case class RamTdpStreamPopPayload[
   ModT <: Data,
   WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[ModT, WordT]
+  cfg: RamTdpStreamConfig[ModT, WordT],
+  optIncludeModPayload: Boolean,
 ) extends Bundle {
   val modPayload = (
     cfg.optModType_1
+    && optIncludeModPayload
   ) generate (
     cfg.optModType_2()
   )
@@ -1824,13 +1413,53 @@ case class RamTdpStreamIo[
 ) extends Bundle {
   val push = Vec.fill(cfg.numIoVecElems)(
     slave(
-      Stream(RamTdpStreamPushPayload(cfg=cfg))
+      Stream(
+        Vec{
+          val tempArr = (
+            new ArrayBuffer[RamTdpStreamPushPayload[ModT, WordT]]()
+          )
+          //RamTdpStreamPushPayload(
+          //  cfg=cfg,
+          //)
+          tempArr += RamTdpStreamPushPayload(
+            cfg=cfg,
+            optIncludeModPayload=true,
+          )
+          for (idx <- 1 until cfg.numRams) {
+            tempArr += RamTdpStreamPushPayload(
+              cfg=cfg,
+              optIncludeModPayload=false,
+            )
+          }
+          tempArr
+        }
+      )
     )
   )
 
   val pop = Vec.fill(cfg.numIoVecElems)(
     master(
-      Stream(RamTdpStreamPopPayload(cfg=cfg))
+      Stream(
+        Vec{
+          val tempArr = (
+            new ArrayBuffer[RamTdpStreamPopPayload[ModT, WordT]]()
+          )
+          //RamTdpStreamPopPayload(
+          //  cfg=cfg,
+          //)
+          tempArr += RamTdpStreamPopPayload(
+            cfg=cfg,
+            optIncludeModPayload=true,
+          )
+          for (idx <- 1 until cfg.numRams) {
+            tempArr += RamTdpStreamPopPayload(
+              cfg=cfg,
+              optIncludeModPayload=false,
+            )
+          }
+          tempArr
+        }
+      )
     )
   )
 }
@@ -1839,50 +1468,17 @@ case class RamTdpStream[
   ModT <: Data,
   WordT <: Data,
 ](
-  cfg: RamTdpStreamConfig[ModT, WordT]
-) extends Bundle {
+  cfg: RamTdpStreamConfig[ModT, WordT],
+) extends Component {
   //--------
   val io = RamTdpStreamIo(cfg=cfg)
   //--------
-  //val impl = RamTrueDualPortImpl(
-  //  cfg=cfg.implCfg
-  //)
-  val ram = RamTrueDualPort(
-    cfg=cfg.ramCfg
+  val ramArr = Array.fill(cfg.numRams)(
+    RamTrueDualPort(
+      cfg=cfg.ramCfg
+    )
   )
   //--------
-  //for (vecIdx <- 0 until cfg.numIoVecElems) {
-  //  def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
-
-  //  ram.io.vec(vecIdx).addr := io.push(vecIdx).addr
-
-  //  ram.io.vec(vecIdx).rdEn := (
-  //    io.push(vecIdx).fire
-  //    && !io.push(vecIdx).isWrite
-  //  )
-
-  //  ram.io.vec(vecIdx).wrEn := (
-  //    io.push(vecIdx).fire
-  //    && io.push(vecIdx).isWrite
-  //  )
-
-  //  if (cfg.optIncludeWrByteEn) {
-  //    ram.io.vec(vecIdx).wrByteEn := (
-  //      io.push(vecIdx).byteEn
-  //    )
-  //  }
-
-  //  //io.vec(vecIdx).rdData.assignFromBits(
-  //  //  ram.io.vec(vecIdx).rdData
-  //  //)
-
-  //  ram.io.vec(vecIdx).wrData := io.push(vecIdx).data
-
-  //  io.pop(vecIdx).valid := 
-  //}
-
-  //--------
-  // old design!
   val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
     new ClockingArea(
       clockDomain=ClockDomain.current
@@ -1903,40 +1499,15 @@ case class RamTdpStream[
       def pop = io.pop(vecIdx)
       def otherPop = io.pop(otherVecIdx)
 
-      def ramPort = ram.io.vec(vecIdx)
-      def otherRamPort = ram.io.vec(otherVecIdx)
 
       def haveHigherPrioVecIdx = (
         vecIdx == cfg.optHigherPrioPushPort
       )
 
-      ramPort.addr := push.addr
-
-      ramPort.rdEn := (
-        push.fire
-        && !push.isWrite
-      )
-
-      ramPort.wrEn := (
-        push.fire
-        && push.isWrite
-      )
-
-      if (cfg.optIncludeWrByteEn) {
-        ramPort.wrByteEn := (
-          push.byteEn
-        )
-      }
-
-      ramPort.wrData := push.data
-
       pop.valid.setAsReg() init(False)
-      pop.data := ramPort.rdData
       if (cfg.optModType_1) {
-        pop.modPayload.setAsReg()
-          .init(
-            pop.modPayload.getZero
-          )
+        pop.payload.head.modPayload.setAsReg()
+          .init(pop.payload.head.modPayload.getZero)
       }
 
       when (pop.fire) {
@@ -1948,405 +1519,1560 @@ case class RamTdpStream[
       ) {
         pop.valid := True
         if (cfg.optModType_1) {
-          pop.modPayload := push.modPayload
+          pop.payload.head.modPayload := push.payload.head.modPayload
         }
       }
-      //val myAddrRange = (
-      //  cfg.optStallKind match {
-      //    case RamTdpStreamStallKind.IgnoreOppositeFullAddr => {
-      //      push.addr.bitsRange
-      //    }
-      //    case RamTdpStreamStallKind.IgnoreOppositeSlicedAddr(
-      //      sliceHi,
-      //      sliceLo,
-      //    ) => {
-      //    }
-      //    case RamTdpStreamStallKind.FullAddr => {
-      //      push.addr.bitsRange
-      //    }
-      //    case RamTdpStreamStallKind.SlicedAddr(
-      //      sliceHi,
-      //      sliceLo,
-      //    ) => {
-      //      sliceHi downto sliceLo
-      //    }
-      //  }
-      //  //3 downto 0
-      //)
+
       val myAddrRange = (
         cfg.optStallAddrRange match {
           case Some(myAddrRange) => {
             myAddrRange._1 downto myAddrRange._2
           }
           case None => {
-            push.addr.bitsRange
+            push.payload.head.addr.bitsRange
           }
         }
       )
-      val tempRange = push.addr.bitsRange
-      //--------
-      val myPushReadyCondMost = (
-        // *maybe* we still have correct behavior
-        // if we assert `push.ready`
-        // *without* checking whether
-        // `push.valid` is asserted?
 
-        //push.valid
-        //&& 
-        (
-          //--------
-          //!pop.valid
-          //|| pop.fire
-          //--------
-          // these produce an equivalent truth table,
-          // so go for the one that has (slightly) simpler logic.
-          //--------
-          !pop.isStall
-          //--------
-        )
-        && (
-          !(
-            (
-              RegNext(
-                (
-                  push.fire
-                  && push.isWrite
-                ),
-                init=False
-              )
-              && (
-                push.addr(myAddrRange)
-                === RegNext(push.addr(myAddrRange))
-              )
-            )
-            || (
-              RegNext(
-                (
-                  otherPush.fire
-                  && otherPush.isWrite
-                ),
-                init=False
-              )
-              && (
-                push.addr(myAddrRange)
-                === RegNext(otherPush.addr(myAddrRange))
-              )
-            )
-          )
-        )
-      )
-      if (haveHigherPrioVecIdx) {
-        push.ready := (
-          myPushReadyCondMost
-        )
-      } else { // if (!haveHigherPrioVecIdx)
-        push.ready := (
-          myPushReadyCondMost
-          && (
-            (
-              push.addr(myAddrRange)
-              =/= otherPush.addr(myAddrRange)
-            )
-            || !otherPush.valid
-          )
-        )
-      }
-      //--------
+      ramArr.zipWithIndex.foreach{case (ram, ramIdx) => {
+        def pushPayload = push.payload(ramIdx)
+        def popPayload = pop.payload(ramIdx)
+        def ramPort = ram.io.vec(vecIdx)
+        def otherRamPort = ram.io.vec(otherVecIdx)
+
+        ramPort.wrData := pushPayload.data
+
+        popPayload.data := ramPort.rdData
+      }}
     }
   }}
-  //--------
-  // new design, with repeated attempts at reading!
-  //--------
-  //object State
-  //extends SpinalEnum(defaultEncoding=binaryOneHot) {
-  //  val
-  //    IDLE,
-  //    HAZARD
-  //    = newElement();
-  //}
-
-  //val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
-  //  new ClockingArea(
-  //    clockDomain=ClockDomain.current
-  //  ) {
-  //    //--------
-  //    if (vecIdx == 0) {
-  //      setName("myPortAArea")
-  //    } else if (vecIdx == 1) {
-  //      setName("myPortBArea")
-  //    } else {
-  //      require(false)
-  //    }
-
-  //    def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
-
-  //    def push = io.push(vecIdx)
-  //    def otherPush = io.push(otherVecIdx)
-  //    def pop = io.pop(vecIdx)
-  //    def otherPop = io.pop(otherVecIdx)
-
-  //    def ramPort = ram.io.vec(vecIdx)
-  //    def otherRamPort = ram.io.vec(otherVecIdx)
-
-  //    def haveHigherPrioVecIdx = (
-  //      vecIdx == cfg.optHigherPrioPushPort
-  //    )
-
-  //    val rSavedPushFlow = RegInit(Flow(push.payload).getZero)
-  //    //val rSavedPushPayload = RegInit(push.payload.getZero)
-  //    //val rState = RegInit(State.IDLE)
-
-  //    //switch (
-  //    //  rState
-  //    //)
-
-  //    val myHaveHazard = Bool()
-
-  //    def handleMyHaveHazardStallForAddr(
-  //      sliceHi: Int,
-  //      sliceLo: Int,
-  //    ): Unit = {
-  //      val myPushAddr = push.addr(sliceHi downto sliceLo)
-  //      val myOtherPushAddr = otherPush.addr(sliceHi downto sliceLo)
-  //      val myRamAddr = ramPort.addr(sliceHi downto sliceLo)
-  //      val myOtherRamAddr = otherRamPort.addr(sliceHi downto sliceLo)
-
-  //      val sharedCond = (
-  //        push.valid
-  //        && (
-  //          (
-  //            RegNext(
-  //              ramPort.wrEn,
-  //              init=False
-  //            )
-  //            && (
-  //              myPushAddr
-  //              === RegNext(
-  //                myRamAddr,
-  //                init=myRamAddr.getZero
-  //              )
-  //            )
-  //          )
-  //          || (
-  //            RegNext(
-  //              otherRamPort.wrEn,
-  //              init=False
-  //            )
-  //            && (
-  //              myPushAddr
-  //              === RegNext(
-  //                myOtherRamAddr,
-  //                init=myOtherRamAddr.getZero
-  //              )
-  //            )
-  //          )
-  //        )
-  //      )
-
-  //      if (haveHigherPrioVecIdx) {
-  //        //myHaveHazard := (
-  //        //  myAddr
-  //        //)
-  //        myHaveHazard := (
-  //          sharedCond
-  //        )
-  //      } else { // if (!haveHigherPrioVecIdx)
-  //        myHaveHazard := (
-  //          sharedCond
-  //          || (
-  //            otherPush.valid
-  //            && (
-  //              myPushAddr
-  //              === myOtherPushAddr
-  //            )
-  //          )
-  //        )
-  //      }
-  //    }
-
-  //    cfg.optStallKind match {
-  //      case RamTdpStreamStallKind.IgnoreOppositeAddr => {
-  //        val sharedCond = (
-  //          RegNext(
-  //            (
-  //              ramPort.wrEn
-  //              || otherRamPort.wrEn
-  //            ),
-  //            init=False
-  //          )
-  //        )
-  //        if (haveHigherPrioVecIdx) {
-  //          myHaveHazard := (
-  //            sharedCond
-  //          )
-  //        } else { // if (!haveHigherPrioVecIdx)
-  //          myHaveHazard := (
-  //            sharedCond
-  //            || otherRamPort.wrEn
-  //          )
-  //        }
-  //      }
-
-  //      case RamTdpStreamStallKind.FullAddr => {
-  //        handleMyHaveHazardStallForAddr(
-  //          sliceHi=ramPort.addr.high,
-  //          sliceLo=0,
-  //        )
-  //      }
-  //      case RamTdpStreamStallKind.SlicedAddr(
-  //        sliceHi, sliceLo
-  //      ) => {
-  //        handleMyHaveHazardStallForAddr(
-  //          sliceHi=sliceHi,
-  //          sliceLo=sliceLo,
-  //        )
-  //      }
-  //    }
-
-  //    //switch (
-  //    //  rSavedPushFlow.fire
-  //    //  ## myHaveHazard
-  //    //) {
-  //    //  is (
-  //    //    // !rSavedPushFlow.fire
-  //    //    // !myHaveHazard
-  //    //    M"00"
-  //    //  ) {
-  //    //  }
-  //    //  is (
-  //    //    // !rSavedPushFlow.fire
-  //    //    // !myHaveHazard
-  //    //    M"01"
-  //    //  ) {
-  //    //  }
-  //    //  is (
-  //    //    // rSavedPushFlow.fire
-  //    //    // !myHaveHazard
-  //    //    M"10"
-  //    //  ) {
-  //    //  }
-  //    //  //is (
-  //    //  //  // rSavedPushFlow.fire
-  //    //  //  // myHaveHazard
-  //    //  //  M"11"
-  //    //  //)
-  //    //  // rSavedPushFlow.fire
-  //    //  // myHaveHazard
-  //    //  default {
-  //    //  }
-  //    //}
-
-  //    //ramPort.addr := push.addr
-
-  //    //ramPort.rdEn := (
-  //    //  push.fire
-  //    //  && !push.isWrite
-  //    //)
-
-  //    //ramPort.wrEn := (
-  //    //  push.fire
-  //    //  && push.isWrite
-  //    //)
-
-  //    //if (cfg.optIncludeWrByteEn) {
-  //    //  ramPort.wrByteEn := push.byteEn
-  //    //}
-
-  //    //ramPort.wrData := push.data
-
-  //    //pop.valid.setAsReg() init(False)
-  //    //pop.data := ramPort.rdData
-  //    //if (cfg.optModType_1) {
-  //    //  pop.modPayload.setAsReg()
-  //    //    .init(
-  //    //      pop.modPayload.getZero
-  //    //    )
-  //    //}
-
-  //    //when (pop.fire) {
-  //    //  pop.valid := False
-  //    //}
-  //    //when (
-  //    //  //ramPort.rdEn
-  //    //  push.fire
-  //    //) {
-  //    //  pop.valid := True
-  //    //  if (cfg.optModType_1) {
-  //    //    pop.modPayload := push.modPayload
-  //    //  }
-  //    //}
-  //    //--------
-  //    //val myPushReadyCondMost = (
-  //    //  // *maybe* we still have correct behavior
-  //    //  // if we assert `push.ready`
-  //    //  // *without* checking whether
-  //    //  // `push.valid` is asserted?
-
-  //    //  //push.valid
-  //    //  //&& 
-  //    //  (
-  //    //    //--------
-  //    //    //!pop.valid
-  //    //    //|| pop.fire
-  //    //    //--------
-  //    //    // these produce an equivalent truth table,
-  //    //    // so go for the one that has (slightly) simpler logic.
-  //    //    //--------
-  //    //    !pop.isStall
-  //    //    //--------
-  //    //  )
-  //    //  && (
-  //    //    !(
-  //    //      (
-  //    //        RegNext(
-  //    //          (
-  //    //            push.fire
-  //    //            && push.isWrite
-  //    //          ),
-  //    //          init=False
-  //    //        )
-  //    //        && (
-  //    //          push.addr
-  //    //          === RegNext(push.addr)
-  //    //        )
-  //    //      )
-  //    //      || (
-  //    //        RegNext(
-  //    //          (
-  //    //            otherPush.fire
-  //    //            && otherPush.isWrite
-  //    //          ),
-  //    //          init=False
-  //    //        )
-  //    //        && (
-  //    //          push.addr
-  //    //          === RegNext(otherPush.addr)
-  //    //        )
-  //    //      )
-  //    //    )
-  //    //  )
-  //    //)
-  //    //if (haveHigherPrioVecIdx) {
-  //    //  push.ready := (
-  //    //    myPushReadyCondMost
-  //    //  )
-  //    //} else { // if (!haveHigherPrioVecIdx)
-  //    //  push.ready := (
-  //    //    myPushReadyCondMost
-  //    //    && (
-  //    //      (
-  //    //        push.addr
-  //    //        =/= otherPush.addr
-  //    //      )
-  //    //      || !otherPush.valid
-  //    //    )
-  //    //  )
-  //    //}
-  //    //--------
-  //  }
-  //}}
-  //--------
 }
+
+//--------
+// BEGIN: old `RamTrueDualPort` stuff!
+//sealed trait RamTrueDualPortFwdKind
+//object RamTrueDualPortFwdKind {
+//  case object NoFwd extends RamTrueDualPortFwdKind
+//  case object SamePortOnly extends RamTrueDualPortFwdKind
+//  case object OppositePortOnly extends RamTrueDualPortFwdKind
+//  case class EitherPort(
+//    duplWriteHigherPrio: (Boolean, Boolean) = (false, true),
+//  ) extends RamTrueDualPortFwdKind {
+//  }
+//}
+//
+//private[libcheesevoyage] case class RamTrueDualPortImplConfig(
+//  bytesPerWord: Int,
+//  depth: Int,
+//  optIncludeWrByteEn: Boolean=false,
+//  opt9BitBytes: Boolean=false,
+//  //optWrHistLength: Int=1,
+//  //initBigInt: Option[Seq[BigInt]]=None,
+//  optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+//  initToZero: Boolean=false,
+//  arrRamStyleAltera: String="no_rw_check, M10K",
+//  arrRamStyleXilinx: String="block",
+//  arrRwAddrCollisionXilinx: String="",
+//) {
+//  require(
+//    bytesPerWord >= 1
+//  )
+//  require(
+//    depth >= 1
+//  )
+//  val byteWidth = (
+//    if (!opt9BitBytes) (8) else (9)
+//  )
+//  val wordWidth = (
+//    byteWidth * bytesPerWord
+//  )
+//}
+//
+//object RamTrueDualPortImplConfig {
+//  def calcElemBytesPerWord(
+//    elem: Data,
+//    opt9BitBytes: Boolean,
+//  ): Int = {
+//    RamTdpPipeImplConfig.calcElemBytesPerWord(
+//      elem=elem,
+//      opt9BitBytes=opt9BitBytes
+//    )
+//  }
+//  def calcVecElemBitWidth(
+//    elem: Data,
+//    opt9BitBytes: Boolean,
+//  ): Int = {
+//    RamTdpPipeImplConfig.calcElemBytesPerWord(
+//      elem=elem,
+//      opt9BitBytes=opt9BitBytes
+//    )
+//  }
+//}
+//
+//case class RamTrueDualPortIoElem[
+//  WordT <: Data
+//](
+//  wordType: HardType[WordT],
+//  implCfg: RamTrueDualPortImplConfig,
+//  isImpl: Boolean,
+//) extends Bundle {
+//  val wrEn = in(Bool())
+//  val addr = in(UInt(log2Up(implCfg.depth) bits))
+//
+//  val wrByteEn = (
+//    implCfg.optIncludeWrByteEn
+//  ) generate (
+//    in(Bits(implCfg.bytesPerWord bits))
+//  )
+//  val wrData = in(wordType())
+//
+//  val rdEn = (
+//    !isImpl
+//  ) generate (
+//    in(Bool())
+//  )
+//  val rdData = out(wordType())
+//}
+//
+//case class RamTrueDualPortImplIo[
+//  WordT <: Data,
+//](
+//  //cfg: RamTrueDualPortConfig[WordT],
+//  wordType: HardType[WordT],
+//  implCfg: RamTrueDualPortImplConfig,
+//) extends Bundle {
+//  //val a = RamTrueDualPortIoElem(cfg=cfg)
+//  //val b = RamTrueDualPortIoElem(cfg=cfg)
+//  val vec = Vec.fill(2)(
+//    RamTrueDualPortIoElem(
+//      wordType=wordType(),
+//      implCfg=implCfg,
+//      isImpl=true,
+//    )
+//  )
+//}
+//
+//private[libcheesevoyage] case class RamTrueDualPortImpl(
+//  cfg: RamTrueDualPortImplConfig
+//) extends Component {
+//  val io = RamTrueDualPortImplIo(
+//    wordType=Bits(cfg.wordWidth bits),
+//    implCfg=cfg
+//  )
+//
+//  //def wordType = cfg.wordType
+//  def byteWidth = cfg.byteWidth
+//  def bytesPerWord = cfg.bytesPerWord
+//  def wordWidth = cfg.wordWidth
+//  def depth = cfg.depth
+//  def optIncludeWrByteEn = cfg.optIncludeWrByteEn
+//
+//  //def init = cfg.init
+//  //def initBigInt = cfg.initBigInt
+//  def arrRamStyleAltera = cfg.arrRamStyleAltera
+//  def arrRamStyleXilinx = cfg.arrRamStyleXilinx
+//  def arrRwAddrCollisionXilinx = cfg.arrRwAddrCollisionXilinx
+//
+//  val memArr = Array.fill(bytesPerWord)({
+//    val temp = Mem(
+//      wordType=Bits(byteWidth bits),
+//      wordCount=depth,
+//    )
+//      .addAttribute("ramstyle", arrRamStyleAltera)
+//      .addAttribute("ram_style", arrRamStyleXilinx)
+//      .addAttribute("rw_addr_collision", arrRwAddrCollisionXilinx)
+//
+//    if (cfg.initToZero) {
+//      temp.initBigInt({
+//        val myArr = new ArrayBuffer[BigInt]()
+//        for (idx <- 0 until depth) {
+//          myArr += BigInt(0)
+//        }
+//        myArr
+//      })
+//    }
+//    temp
+//  })
+//
+//  val myPortAreaArr = io.vec.zipWithIndex.map{
+//    case (item, vecIdx) => {
+//      new ClockingArea(
+//        clockDomain=ClockDomain.current
+//      ) {
+//        if (vecIdx == 0) {
+//          setName("myPortAArea")
+//        } else if (vecIdx == 1) {
+//          setName("myPortBArea")
+//        } else {
+//          require(false)
+//        }
+//
+//        val myDataOutFromRd = (
+//          Vec.fill(bytesPerWord)(
+//            Bits(byteWidth bits)
+//          )
+//        )
+//
+//        //item.rdData.setAsReg() init(item.rdData.getZero)
+//        //item.rdData.assignFromBits(
+//        //  myDataOutFromRd
+//        //)
+//        //item.rdData := RegNext(item.rdData)
+//
+//        memArr.zipWithIndex.foreach{
+//          case(mem, memIdx) => {
+//            val myDataRange = (
+//              (memIdx + 1) * byteWidth - 1 downto memIdx * byteWidth
+//            )
+//            mem.write(
+//              address=item.addr,
+//              data=item.wrData(myDataRange),
+//              enable=(
+//                if (optIncludeWrByteEn) (
+//                  item.wrEn && item.wrByteEn(memIdx)
+//                ) else (
+//                  item.wrEn
+//                )
+//              ),
+//            )
+//            myDataOutFromRd(memIdx) := (
+//              mem.readSync(
+//                address=item.addr,
+//                //enable=(
+//                //  //item.rdEn
+//                //  !item.wrEn
+//                //),
+//              ).asBits
+//            )
+//
+//            //when (
+//            //  RegNext(
+//            //    item.rdEn,
+//            //    init=False
+//            //  )
+//            //) {
+//            //  item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+//            //}
+//            item.rdData(myDataRange) := myDataOutFromRd(memIdx)
+//          }
+//        }
+//      }
+//    }
+//  }
+//}
+//
+//object RamTrueDualPortImplTestSpinalConfig {
+//  def spinal = SpinalConfig(
+//    targetDirectory="hw/gen",
+//    defaultConfigForClockDomains=ClockDomainConfig(
+//      resetActiveLevel=HIGH,
+//      resetKind=BOOT,
+//    )
+//  )
+//}
+//
+//object RamTrueDualPortImplTestToVerilog extends App {
+//  RamTrueDualPortImplTestSpinalConfig.spinal.generateVerilog{
+//    val top = RamTrueDualPortImpl(
+//      cfg=RamTrueDualPortImplConfig(
+//        bytesPerWord=2,
+//        depth=1024,
+//        optIncludeWrByteEn=true,
+//        opt9BitBytes=false,
+//        //optWrHistLength=1,
+//        arrRamStyleAltera="no_rw_check, M10K",
+//        arrRamStyleXilinx="block",
+//        arrRwAddrCollisionXilinx="",
+//      )
+//    )
+//    //val top = LcvBusNonCoherentDataCacheWithSdramCtrl(
+//    //  sdramCtrlCfg=LcvBusSdramCtrlConfig(
+//    //    clkRate=100.0 MHz,
+//    //    shortDqmToA12A11=true,
+//    //  )
+//    //)
+//    top
+//  }
+//}
+//
+//case class RamTrueDualPortConfig[
+//  WordT <: Data
+//](
+//  wordType: HardType[WordT],
+//  depth: Int,
+//  optIncludeWrByteEn: Boolean=false,
+//  opt9BitBytes: Boolean=false,
+//  optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+//  initToZero: Boolean=false,
+//  arrRamStyleAltera: String="no_rw_check, M10K",
+//  arrRamStyleXilinx: String="block",
+//  arrRwAddrCollisionXilinx: String="",
+//) {
+//  val implCfg = (
+//    RamTrueDualPortImplConfig(
+//      bytesPerWord=(
+//        RamTrueDualPortImplConfig.calcElemBytesPerWord(
+//          elem=wordType(),
+//          opt9BitBytes=opt9BitBytes,
+//        )
+//      ),
+//      depth=depth,
+//      optIncludeWrByteEn=optIncludeWrByteEn,
+//      opt9BitBytes=opt9BitBytes,
+//      initToZero=initToZero,
+//      arrRamStyleAltera=arrRamStyleAltera,
+//      arrRamStyleXilinx=arrRamStyleXilinx,
+//      arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+//    )
+//  )
+//}
+//
+//case class RamTrueDualPortIo[
+//  WordT <: Data
+//](
+//  cfg: RamTrueDualPortConfig[WordT],
+//) extends Bundle {
+//  val vec = Vec.fill(2)(
+//    RamTrueDualPortIoElem(
+//      wordType=cfg.wordType(),
+//      implCfg=cfg.implCfg,
+//      isImpl=false,
+//    )
+//  )
+//}
+//case class RamTrueDualPort[
+//  WordT <: Data
+//](
+//  cfg: RamTrueDualPortConfig[WordT],
+//) extends Component {
+//  val io = RamTrueDualPortIo(cfg=cfg)
+//  val impl = RamTrueDualPortImpl(
+//    cfg=cfg.implCfg
+//  )
+//
+//  for (vecIdx <- 0 until io.vec.size) {
+//    impl.io.vec(vecIdx).addr := io.vec(vecIdx).addr
+//
+//    //impl.io.vec(vecIdx).rdEn := io.vec(vecIdx).rdEn
+//
+//    impl.io.vec(vecIdx).wrEn := io.vec(vecIdx).wrEn
+//
+//    if (cfg.optIncludeWrByteEn) {
+//      impl.io.vec(vecIdx).wrByteEn := io.vec(vecIdx).wrByteEn
+//    }
+//
+//    //io.vec(vecIdx).rdData.assignFromBits(
+//    //  impl.io.vec(vecIdx).rdData
+//    //)
+//
+//    impl.io.vec(vecIdx).wrData.assignFromBits(
+//      io.vec(vecIdx).wrData.asBits.asUInt.resize(
+//        impl.io.vec(vecIdx).wrData.getBitsWidth
+//      ).asBits
+//    )
+//  }
+//
+//  val myNoFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.NoFwd
+//  ) generate new Area {
+//    for (vecIdx <- 0 until io.vec.size) {
+//      def myItemRdEn = io.vec(vecIdx).rdEn
+//
+//      def myItemRdData = io.vec(vecIdx).rdData
+//      def myImplRdData = impl.io.vec(vecIdx).rdData
+//
+//      //myItemRdData.assignFromBits(myImplRdData)
+//
+//      //myItemRdData := RegNext(
+//      //  myItemRdData,
+//      //  //init=myItemRdData.getZero
+//      //)
+//
+//      //when (
+//      //  RegNext(
+//      //    myItemRdEn,
+//      //    init=False
+//      //  )
+//      //) {
+//      //  myItemRdData.assignFromBits(myImplRdData)
+//      //}
+//      switch (
+//        RegNext(
+//          myItemRdEn,
+//          init=False
+//        )
+//      ) {
+//        is (True) {
+//          //myItemRdData.assignFromBits(myImplRdData)
+//          myItemRdData.assignFromBits(
+//            myImplRdData.asUInt.resize(
+//              myItemRdData.getBitsWidth
+//            ).asBits
+//          )
+//        }
+//        //is (False)
+//        default {
+//          myItemRdData := RegNext(
+//            myItemRdData,
+//            //init=myItemRdData.getZero
+//          )
+//        }
+//      }
+//    }
+//  }
+//  val mySamePortOnlyFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.SamePortOnly
+//  ) generate new Area {
+//    for (vecIdx <- 0 until io.vec.size) {
+//      def myItemRdEn = io.vec(vecIdx).rdEn
+//      def myItemRdData = io.vec(vecIdx).rdData
+//
+//      def myItemAddr = io.vec(vecIdx).addr
+//      def myItemWrEn = io.vec(vecIdx).wrEn
+//      def myItemWrData = io.vec(vecIdx).wrData
+//      def myItemWrByteEn = io.vec(vecIdx).wrByteEn
+//
+//      def myImplRdData = impl.io.vec(vecIdx).rdData
+//
+//      //myItemRdData := RegNext(
+//      //  myItemRdData,
+//      //  //init=myItemRdData.getZero
+//      //)
+//
+//      if (myItemWrByteEn == null) {
+//        switch (
+//          RegNext(
+//            myItemRdEn,
+//            init=False
+//          )
+//          ## (
+//            RegNext(
+//              (
+//                myItemWrEn
+//                && myItemAddr === myItemAddr
+//              ),
+//              init=False
+//            )
+//          )
+//        ) {
+//          is (M"10") {
+//            //myItemRdData.assignFromBits(myImplRdData)
+//            myItemRdData.assignFromBits(
+//              myImplRdData.asUInt.resize(
+//                myItemRdData.getBitsWidth
+//              ).asBits
+//            )
+//          }
+//          is (M"11") {
+//            myItemRdData := RegNext(myItemWrData)
+//          }
+//          default {
+//            myItemRdData := RegNext(myItemRdData)
+//          }
+//        }
+//      } else {
+//        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+//
+//        myItemRdData.assignFromBits(
+//          myTempRdData.asUInt.resize(
+//            myItemRdData.getBitsWidth
+//          ).asBits
+//        )
+//        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+//          val myDataRange = (
+//            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+//            downto byteIdx * cfg.implCfg.byteWidth
+//          )
+//          switch (
+//            RegNext(
+//              myItemRdEn,
+//              init=False
+//            )
+//            ## (
+//              RegNext(
+//                (
+//                  myItemWrEn
+//                  && myItemWrByteEn(byteIdx)
+//                  && myItemAddr === myItemAddr
+//                ),
+//                init=False
+//              )
+//            )
+//          ) {
+//            is (M"10") {
+//              myTempRdData(myDataRange).assignFromBits(
+//                myImplRdData(myDataRange)
+//              )
+//            }
+//            is (M"11") {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myItemWrData.asBits(myDataRange))
+//              )
+//            }
+//            default {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myTempRdData(myDataRange))
+//              )
+//            }
+//          }
+//        }
+//      }
+//
+//      //when (
+//      //  RegNext(
+//      //    myItemRdEn,
+//      //    init=False
+//      //  )
+//      //) {
+//      //  myItemRdData.assignFromBits(myImplRdData)
+//      //}
+//    }
+//  }
+//
+//  val myOppositePortOnlyFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.OppositePortOnly
+//  ) generate new Area {
+//    for (vecIdx <- 0 until io.vec.size) {
+//      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
+//
+//      def myItemRdEn = io.vec(vecIdx).rdEn
+//      //def myOtherRdEn = io.vec(myOtherVecIdx).rdEn
+//
+//      def myItemRdData = io.vec(vecIdx).rdData
+//
+//      def myItemAddr = io.vec(vecIdx).addr
+//      def myOtherAddr = io.vec(myOtherVecIdx).addr
+//      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
+//      def myOtherWrData = io.vec(myOtherVecIdx).wrData
+//      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
+//
+//      def myImplRdData = impl.io.vec(vecIdx).rdData
+//
+//      if (myOtherWrByteEn == null) {
+//        switch (
+//          RegNext(
+//            myItemRdEn,
+//            init=False
+//          )
+//          ## (
+//            myOtherWrEn
+//            && (
+//              RegNext(
+//                myItemAddr,
+//                init=myItemAddr.getZero
+//              )
+//              === myOtherAddr
+//            )
+//          )
+//          ## (
+//            RegNext(
+//              (
+//                myOtherWrEn
+//                && myItemAddr === myOtherAddr
+//              ),
+//              init=False
+//            )
+//          )
+//        ) {
+//          is (M"100") {
+//            myItemRdData.assignFromBits(
+//              myImplRdData.asUInt.resize(
+//                myItemRdData.getBitsWidth
+//              ).asBits
+//            )
+//          }
+//          is (M"11-") {
+//            myItemRdData := myOtherWrData
+//          }
+//          is (M"101") {
+//            myItemRdData := RegNext(myOtherWrData)
+//          }
+//          default {
+//            myItemRdData := RegNext(myItemRdData)
+//          }
+//        }
+//      } else {
+//        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+//
+//        myItemRdData.assignFromBits(
+//          myTempRdData.asUInt.resize(
+//            myItemRdData.getBitsWidth
+//          ).asBits
+//        )
+//        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+//          val myDataRange = (
+//            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+//            downto byteIdx * cfg.implCfg.byteWidth
+//          )
+//          switch (
+//            RegNext(
+//              myItemRdEn,
+//              init=False
+//            )
+//            ## (
+//              myOtherWrEn
+//              && myOtherWrByteEn(byteIdx)
+//              && (
+//                RegNext(
+//                  myItemAddr,
+//                  init=myItemAddr.getZero
+//                )
+//                === myOtherAddr
+//              )
+//            )
+//            ## (
+//              RegNext(
+//                (
+//                  myOtherWrEn
+//                  && myOtherWrByteEn(byteIdx)
+//                  && myItemAddr === myOtherAddr
+//                ),
+//                init=False
+//              )
+//            )
+//          ) {
+//            is (M"100") {
+//              myTempRdData(myDataRange).assignFromBits(
+//                myImplRdData(myDataRange)
+//              )
+//            }
+//            is (M"11-") {
+//              myTempRdData(myDataRange) := (
+//                myOtherWrData.asBits(myDataRange)
+//              )
+//            }
+//            is (M"101") {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myOtherWrData.asBits(myDataRange))
+//              )
+//            }
+//            default {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myTempRdData(myDataRange))
+//              )
+//            }
+//          }
+//        }
+//      }
+//    }
+//  }
+//
+//  def mkEitherPortFwdArea(
+//    duplWriteHigherPrio: (Boolean, Boolean)
+//  ) = new Area {
+//    for (vecIdx <- 0 until io.vec.size) {
+//      def myOtherVecIdx = (vecIdx + 1) % io.vec.size
+//
+//      def myHiPrioVecIdx = (
+//        if (vecIdx == 0) (
+//          if (!duplWriteHigherPrio._1) (
+//            0
+//          ) else (
+//            1
+//          )
+//        ) else ( // if (vecIdx == 1)
+//          if (!duplWriteHigherPrio._2) (
+//            0
+//          ) else (
+//            1
+//          )
+//        )
+//      )
+//
+//      def myLoPrioVecIdx = (
+//        (myHiPrioVecIdx + 1) % io.vec.size
+//      )
+//
+//      def myItemRdEn = io.vec(vecIdx).rdEn
+//      def myItemRdData = io.vec(vecIdx).rdData
+//      def myItemAddr = io.vec(vecIdx).addr
+//
+//      def myOtherAddr = io.vec(myOtherVecIdx).addr
+//      def myOtherWrEn = io.vec(myOtherVecIdx).wrEn
+//      def myOtherWrData = io.vec(myOtherVecIdx).wrData
+//      def myOtherWrByteEn = io.vec(myOtherVecIdx).wrByteEn
+//
+//      def myHiPrioAddr = io.vec(myHiPrioVecIdx).addr
+//      def myHiPrioWrEn = io.vec(myHiPrioVecIdx).wrEn
+//      def myHiPrioWrData = io.vec(myHiPrioVecIdx).wrData
+//      def myHiPrioWrByteEn = io.vec(myHiPrioVecIdx).wrByteEn
+//
+//      def myLoPrioAddr = io.vec(myLoPrioVecIdx).addr
+//      def myLoPrioWrEn = io.vec(myLoPrioVecIdx).wrEn
+//      def myLoPrioWrData = io.vec(myLoPrioVecIdx).wrData
+//      def myLoPrioWrByteEn = io.vec(myLoPrioVecIdx).wrByteEn
+//
+//      def myImplRdData = impl.io.vec(vecIdx).rdData
+//
+//      if (myOtherWrByteEn == null) {
+//        switch (
+//          RegNext(
+//            myItemRdEn,
+//            init=False
+//          )
+//          ## (
+//            myOtherWrEn
+//            && (
+//              RegNext(
+//                myItemAddr,
+//                init=myItemAddr.getZero
+//              )
+//              === myOtherAddr
+//            )
+//          )
+//          ## (
+//            RegNext(
+//              (
+//                myHiPrioWrEn
+//                && myItemAddr === myHiPrioAddr
+//              ),
+//              init=False
+//            )
+//          )
+//          ## (
+//            RegNext(
+//              (
+//                myLoPrioWrEn
+//                && myItemAddr === myLoPrioAddr
+//              ),
+//              init=False
+//            )
+//          )
+//        ) {
+//          is (M"1000") {
+//            //myItemRdData.assignFromBits(myImplRdData)
+//            myItemRdData.assignFromBits(
+//              myImplRdData.asUInt.resize(
+//                myItemRdData.getBitsWidth
+//              ).asBits
+//            )
+//          }
+//          is (M"11--") {
+//            myItemRdData := myOtherWrData
+//          }
+//          is (M"101-") {
+//            myItemRdData := RegNext(myHiPrioWrData)
+//          }
+//          is (M"1001") {
+//            myItemRdData := RegNext(myLoPrioWrData)
+//          }
+//          default {
+//            myItemRdData := RegNext(myItemRdData)
+//          }
+//        }
+//      } else {
+//        val myTempRdData = Bits(cfg.implCfg.wordWidth bits)
+//
+//        myItemRdData.assignFromBits(
+//          myTempRdData.asUInt.resize(
+//            myItemRdData.getBitsWidth
+//          ).asBits
+//        )
+//        for (byteIdx <- 0 until cfg.implCfg.bytesPerWord) {
+//          val myDataRange = (
+//            (byteIdx + 1) * cfg.implCfg.byteWidth - 1
+//            downto byteIdx * cfg.implCfg.byteWidth
+//          )
+//          switch (
+//            RegNext(
+//              myItemRdEn,
+//              init=False
+//            )
+//            ## (
+//              myOtherWrEn
+//              && myOtherWrByteEn(byteIdx)
+//              && (
+//                RegNext(
+//                  myItemAddr,
+//                  init=myItemAddr.getZero
+//                )
+//                === myOtherAddr
+//              )
+//            )
+//            ## (
+//              RegNext(
+//                (
+//                  myHiPrioWrEn
+//                  && myHiPrioWrByteEn(byteIdx)
+//                  && myItemAddr === myHiPrioAddr
+//                ),
+//                init=False
+//              )
+//            )
+//            ## (
+//              RegNext(
+//                (
+//                  myLoPrioWrEn
+//                  && myLoPrioWrByteEn(byteIdx)
+//                  && myItemAddr === myLoPrioAddr
+//                ),
+//                init=False
+//              )
+//            )
+//          ) {
+//            is (M"1000") {
+//              myTempRdData(myDataRange).assignFromBits(
+//                myImplRdData(myDataRange)
+//              )
+//            }
+//            is (M"11--") {
+//              myTempRdData(myDataRange) := (
+//                myOtherWrData.asBits(myDataRange)
+//              )
+//            }
+//            is (M"101-") {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myHiPrioWrData.asBits(myDataRange))
+//              )
+//            }
+//            is (M"1001") {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myLoPrioWrData.asBits(myDataRange))
+//              )
+//            }
+//            default {
+//              myTempRdData(myDataRange) := (
+//                RegNext(myTempRdData(myDataRange))
+//              )
+//            }
+//          }
+//        }
+//      }
+//    }
+//  }
+//
+//  val myEitherPortFalseFalseFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, false)
+//  ) generate (
+//    mkEitherPortFwdArea(
+//      duplWriteHigherPrio=(false, false)
+//    )
+//  )
+//  val myEitherPortFalseTrueFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(false, true)
+//  ) generate (
+//    mkEitherPortFwdArea(
+//      duplWriteHigherPrio=(false, true)
+//    )
+//  )
+//  val myEitherPortTrueFalseFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, false)
+//  ) generate (
+//    mkEitherPortFwdArea(
+//      duplWriteHigherPrio=(true, false)
+//    )
+//  )
+//  val myEitherPortTrueTrueFwdArea = (
+//    cfg.optFwdKind == RamTrueDualPortFwdKind.EitherPort(true, true)
+//  ) generate (
+//    mkEitherPortFwdArea(
+//      duplWriteHigherPrio=(true, true)
+//    )
+//  )
+//}
+//object RamTrueDualPortTestSpinalConfig {
+//  def spinal = SpinalConfig(
+//    targetDirectory="hw/gen",
+//    defaultConfigForClockDomains=ClockDomainConfig(
+//      resetActiveLevel=HIGH,
+//      resetKind=BOOT,
+//    )
+//  )
+//}
+//
+//object RamTrueDualPortTestToVerilog extends App {
+//  RamTrueDualPortTestSpinalConfig.spinal.generateVerilog{
+//    val top = RamTrueDualPort(
+//      cfg=RamTrueDualPortConfig(
+//        //bytesPerWord=2,
+//        wordType=Bits(16 bits),
+//        depth=1024,
+//        optIncludeWrByteEn=true,
+//        opt9BitBytes=false,
+//        optFwdKind=RamTrueDualPortFwdKind.EitherPort(false, false),
+//        //optWrHistLength=1,
+//        arrRamStyleAltera="no_rw_check, M10K",
+//        arrRamStyleXilinx="block",
+//        arrRwAddrCollisionXilinx="",
+//      )
+//    )
+//    //val top = LcvBusNonCoherentDataCacheWithSdramCtrl(
+//    //  sdramCtrlCfg=LcvBusSdramCtrlConfig(
+//    //    clkRate=100.0 MHz,
+//    //    shortDqmToA12A11=true,
+//    //  )
+//    //)
+//    top
+//  }
+//}
+//
+////sealed trait RamTdpStreamStallKind
+////object RamTdpStreamStallKind {
+////  case object IgnoreOppositeAddr extends RamTdpStreamStallKind
+////  case object EitherPort extends RamTdpStreamStallKind
+////  //case object AnyWriteSamePortOnly extends RamTdpStreamStallKind
+////}
+//
+////object RamTdpStreamStallKind {
+////  case object IgnoreOppositeFullAddr extends RamTdpStreamStallKind
+////  case class IgnoreOppositeSlicedAddr(
+////    sliceHi: Int,
+////    sliceLo: Int
+////  ) extends RamTdpStreamStallKind {
+////  }
+////  case object FullAddr extends RamTdpStreamStallKind
+////  case class SlicedAddr(
+////    sliceHi: Int,
+////    sliceLo: Int,
+////  ) extends RamTdpStreamStallKind {
+////  }
+////
+////  //case class Priority(
+////  //  higherPrioPushPort: Int=0, 
+////  //) extends RamTdpStreamStallKind {
+////  //  def numIoVecElems = 2
+////
+////  //  require(
+////  //    higherPrioPushPort >= 0
+////  //  )
+////  //  require(
+////  //    higherPrioPushPort < numIoVecElems
+////  //  )
+////  //}
+////}
+//
+//case class RamTdpStreamConfig[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  optModType_1: Boolean,
+//  optModType_2: HardType[ModT],
+//  wordType: HardType[WordT],
+//  depth: Int,
+//  optIncludeWrByteEn: Boolean=false,
+//  opt9BitBytes: Boolean=false,
+//  //optFwdKind: RamTrueDualPortFwdKind=RamTrueDualPortFwdKind.NoFwd,
+//  //optStallKind: RamTdpStreamStallKind=(
+//  //  RamTdpStreamStallKind.IgnoreOppositeAddr
+//  //),
+//  optStallAddrRange: Option[(Int, Int)]=None,
+//  optHigherPrioPushPort: Int=0,
+//  initToZero: Boolean=false,
+//  arrRamStyleAltera: String="no_rw_check, M10K",
+//  arrRamStyleXilinx: String="block",
+//  arrRwAddrCollisionXilinx: String="",
+//) {
+//  def numIoVecElems = 2
+//  require(
+//    optHigherPrioPushPort >= 0
+//  )
+//  require(
+//    optHigherPrioPushPort < numIoVecElems
+//  )
+//
+//  val ramCfg = (
+//    RamTrueDualPortConfig(
+//      wordType=wordType(),
+//      depth=depth,
+//      optIncludeWrByteEn=optIncludeWrByteEn,
+//      opt9BitBytes=opt9BitBytes,
+//      optFwdKind=RamTrueDualPortFwdKind.NoFwd,
+//      initToZero=initToZero,
+//      arrRamStyleAltera=arrRamStyleAltera,
+//      arrRamStyleXilinx=arrRamStyleXilinx,
+//      arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+//    )
+//  )
+//  //val implCfg = (
+//  //  RamTrueDualPortImplConfig(
+//  //    bytesPerWord=(
+//  //      RamTrueDualPortImplConfig.calcElemBytesPerWord(
+//  //        elem=wordType(),
+//  //        opt9BitBytes=opt9BitBytes,
+//  //      )
+//  //    ),
+//  //    depth=depth,
+//  //    optIncludeWrByteEn=optIncludeWrByteEn,
+//  //    opt9BitBytes=opt9BitBytes,
+//  //    initToZero=initToZero,
+//  //    arrRamStyleAltera=arrRamStyleAltera,
+//  //    arrRamStyleXilinx=arrRamStyleXilinx,
+//  //    arrRwAddrCollisionXilinx=arrRwAddrCollisionXilinx,
+//  //  )
+//  //)
+//}
+//
+//case class RamTdpStreamPushPayload[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  cfg: RamTdpStreamConfig[ModT, WordT]
+//) extends Bundle {
+//  def implCfg = cfg.ramCfg.implCfg
+//  
+//  val data = cfg.wordType()
+//  val addr = UInt(log2Up(implCfg.depth) bits)
+//  val isWrite = Bool()
+//
+//  val byteEn = (
+//    implCfg.optIncludeWrByteEn
+//  ) generate (
+//    Bits(implCfg.bytesPerWord bits)
+//  )
+//
+//  val modPayload = (
+//    cfg.optModType_1
+//  ) generate (
+//    cfg.optModType_2()
+//  )
+//}
+//case class RamTdpStreamPopPayload[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  cfg: RamTdpStreamConfig[ModT, WordT]
+//) extends Bundle {
+//  val modPayload = (
+//    cfg.optModType_1
+//  ) generate (
+//    cfg.optModType_2()
+//  )
+//  val data = cfg.wordType()
+//}
+//
+//case class RamTdpStreamIo[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  cfg: RamTdpStreamConfig[ModT, WordT],
+//) extends Bundle {
+//  val push = Vec.fill(cfg.numIoVecElems)(
+//    slave(
+//      Stream(RamTdpStreamPushPayload(cfg=cfg))
+//    )
+//  )
+//
+//  val pop = Vec.fill(cfg.numIoVecElems)(
+//    master(
+//      Stream(RamTdpStreamPopPayload(cfg=cfg))
+//    )
+//  )
+//}
+//
+//case class RamTdpStream[
+//  ModT <: Data,
+//  WordT <: Data,
+//](
+//  cfg: RamTdpStreamConfig[ModT, WordT]
+//) extends Bundle {
+//  //--------
+//  val io = RamTdpStreamIo(cfg=cfg)
+//  //--------
+//  //val impl = RamTrueDualPortImpl(
+//  //  cfg=cfg.implCfg
+//  //)
+//  val ram = RamTrueDualPort(
+//    cfg=cfg.ramCfg
+//  )
+//  //--------
+//  //for (vecIdx <- 0 until cfg.numIoVecElems) {
+//  //  def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+//
+//  //  ram.io.vec(vecIdx).addr := io.push(vecIdx).addr
+//
+//  //  ram.io.vec(vecIdx).rdEn := (
+//  //    io.push(vecIdx).fire
+//  //    && !io.push(vecIdx).isWrite
+//  //  )
+//
+//  //  ram.io.vec(vecIdx).wrEn := (
+//  //    io.push(vecIdx).fire
+//  //    && io.push(vecIdx).isWrite
+//  //  )
+//
+//  //  if (cfg.optIncludeWrByteEn) {
+//  //    ram.io.vec(vecIdx).wrByteEn := (
+//  //      io.push(vecIdx).byteEn
+//  //    )
+//  //  }
+//
+//  //  //io.vec(vecIdx).rdData.assignFromBits(
+//  //  //  ram.io.vec(vecIdx).rdData
+//  //  //)
+//
+//  //  ram.io.vec(vecIdx).wrData := io.push(vecIdx).data
+//
+//  //  io.pop(vecIdx).valid := 
+//  //}
+//
+//  //--------
+//  // old design!
+//  val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
+//    new ClockingArea(
+//      clockDomain=ClockDomain.current
+//    ) {
+//      //--------
+//      if (vecIdx == 0) {
+//        setName("myPortAArea")
+//      } else if (vecIdx == 1) {
+//        setName("myPortBArea")
+//      } else {
+//        require(false)
+//      }
+//
+//      def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+//
+//      def push = io.push(vecIdx)
+//      def otherPush = io.push(otherVecIdx)
+//      def pop = io.pop(vecIdx)
+//      def otherPop = io.pop(otherVecIdx)
+//
+//      def ramPort = ram.io.vec(vecIdx)
+//      def otherRamPort = ram.io.vec(otherVecIdx)
+//
+//      def haveHigherPrioVecIdx = (
+//        vecIdx == cfg.optHigherPrioPushPort
+//      )
+//
+//      ramPort.addr := push.addr
+//
+//      ramPort.rdEn := (
+//        push.fire
+//        && !push.isWrite
+//      )
+//
+//      ramPort.wrEn := (
+//        push.fire
+//        && push.isWrite
+//      )
+//
+//      if (cfg.optIncludeWrByteEn) {
+//        ramPort.wrByteEn := (
+//          push.byteEn
+//        )
+//      }
+//
+//      ramPort.wrData := push.data
+//
+//      pop.valid.setAsReg() init(False)
+//      pop.data := ramPort.rdData
+//      if (cfg.optModType_1) {
+//        pop.modPayload.setAsReg()
+//          .init(
+//            pop.modPayload.getZero
+//          )
+//      }
+//
+//      when (pop.fire) {
+//        pop.valid := False
+//      }
+//      when (
+//        //ramPort.rdEn
+//        push.fire
+//      ) {
+//        pop.valid := True
+//        if (cfg.optModType_1) {
+//          pop.modPayload := push.modPayload
+//        }
+//      }
+//      //val myAddrRange = (
+//      //  cfg.optStallKind match {
+//      //    case RamTdpStreamStallKind.IgnoreOppositeFullAddr => {
+//      //      push.addr.bitsRange
+//      //    }
+//      //    case RamTdpStreamStallKind.IgnoreOppositeSlicedAddr(
+//      //      sliceHi,
+//      //      sliceLo,
+//      //    ) => {
+//      //    }
+//      //    case RamTdpStreamStallKind.FullAddr => {
+//      //      push.addr.bitsRange
+//      //    }
+//      //    case RamTdpStreamStallKind.SlicedAddr(
+//      //      sliceHi,
+//      //      sliceLo,
+//      //    ) => {
+//      //      sliceHi downto sliceLo
+//      //    }
+//      //  }
+//      //  //3 downto 0
+//      //)
+//      val myAddrRange = (
+//        cfg.optStallAddrRange match {
+//          case Some(myAddrRange) => {
+//            myAddrRange._1 downto myAddrRange._2
+//          }
+//          case None => {
+//            push.addr.bitsRange
+//          }
+//        }
+//      )
+//      val tempRange = push.addr.bitsRange
+//      //--------
+//      val myPushReadyCondMost = (
+//        // *maybe* we still have correct behavior
+//        // if we assert `push.ready`
+//        // *without* checking whether
+//        // `push.valid` is asserted?
+//
+//        //push.valid
+//        //&& 
+//        (
+//          //--------
+//          //!pop.valid
+//          //|| pop.fire
+//          //--------
+//          // these produce an equivalent truth table,
+//          // so go for the one that has (slightly) simpler logic.
+//          //--------
+//          !pop.isStall
+//          //--------
+//        )
+//        && (
+//          !(
+//            (
+//              RegNext(
+//                (
+//                  push.fire
+//                  && push.isWrite
+//                ),
+//                init=False
+//              )
+//              && (
+//                push.addr(myAddrRange)
+//                === RegNext(push.addr(myAddrRange))
+//              )
+//            )
+//            || (
+//              RegNext(
+//                (
+//                  otherPush.fire
+//                  && otherPush.isWrite
+//                ),
+//                init=False
+//              )
+//              && (
+//                push.addr(myAddrRange)
+//                === RegNext(otherPush.addr(myAddrRange))
+//              )
+//            )
+//          )
+//        )
+//      )
+//      if (haveHigherPrioVecIdx) {
+//        push.ready := (
+//          myPushReadyCondMost
+//        )
+//      } else { // if (!haveHigherPrioVecIdx)
+//        push.ready := (
+//          myPushReadyCondMost
+//          && (
+//            (
+//              push.addr(myAddrRange)
+//              =/= otherPush.addr(myAddrRange)
+//            )
+//            || !otherPush.valid
+//          )
+//        )
+//      }
+//      //--------
+//    }
+//  }}
+//  //--------
+//  // new design, with repeated attempts at reading!
+//  //--------
+//  //object State
+//  //extends SpinalEnum(defaultEncoding=binaryOneHot) {
+//  //  val
+//  //    IDLE,
+//  //    HAZARD
+//  //    = newElement();
+//  //}
+//
+//  //val myPortAreaArr = io.push.zipWithIndex.map{case (_, vecIdx) => {
+//  //  new ClockingArea(
+//  //    clockDomain=ClockDomain.current
+//  //  ) {
+//  //    //--------
+//  //    if (vecIdx == 0) {
+//  //      setName("myPortAArea")
+//  //    } else if (vecIdx == 1) {
+//  //      setName("myPortBArea")
+//  //    } else {
+//  //      require(false)
+//  //    }
+//
+//  //    def otherVecIdx = (vecIdx + 1) % cfg.numIoVecElems
+//
+//  //    def push = io.push(vecIdx)
+//  //    def otherPush = io.push(otherVecIdx)
+//  //    def pop = io.pop(vecIdx)
+//  //    def otherPop = io.pop(otherVecIdx)
+//
+//  //    def ramPort = ram.io.vec(vecIdx)
+//  //    def otherRamPort = ram.io.vec(otherVecIdx)
+//
+//  //    def haveHigherPrioVecIdx = (
+//  //      vecIdx == cfg.optHigherPrioPushPort
+//  //    )
+//
+//  //    val rSavedPushFlow = RegInit(Flow(push.payload).getZero)
+//  //    //val rSavedPushPayload = RegInit(push.payload.getZero)
+//  //    //val rState = RegInit(State.IDLE)
+//
+//  //    //switch (
+//  //    //  rState
+//  //    //)
+//
+//  //    val myHaveHazard = Bool()
+//
+//  //    def handleMyHaveHazardStallForAddr(
+//  //      sliceHi: Int,
+//  //      sliceLo: Int,
+//  //    ): Unit = {
+//  //      val myPushAddr = push.addr(sliceHi downto sliceLo)
+//  //      val myOtherPushAddr = otherPush.addr(sliceHi downto sliceLo)
+//  //      val myRamAddr = ramPort.addr(sliceHi downto sliceLo)
+//  //      val myOtherRamAddr = otherRamPort.addr(sliceHi downto sliceLo)
+//
+//  //      val sharedCond = (
+//  //        push.valid
+//  //        && (
+//  //          (
+//  //            RegNext(
+//  //              ramPort.wrEn,
+//  //              init=False
+//  //            )
+//  //            && (
+//  //              myPushAddr
+//  //              === RegNext(
+//  //                myRamAddr,
+//  //                init=myRamAddr.getZero
+//  //              )
+//  //            )
+//  //          )
+//  //          || (
+//  //            RegNext(
+//  //              otherRamPort.wrEn,
+//  //              init=False
+//  //            )
+//  //            && (
+//  //              myPushAddr
+//  //              === RegNext(
+//  //                myOtherRamAddr,
+//  //                init=myOtherRamAddr.getZero
+//  //              )
+//  //            )
+//  //          )
+//  //        )
+//  //      )
+//
+//  //      if (haveHigherPrioVecIdx) {
+//  //        //myHaveHazard := (
+//  //        //  myAddr
+//  //        //)
+//  //        myHaveHazard := (
+//  //          sharedCond
+//  //        )
+//  //      } else { // if (!haveHigherPrioVecIdx)
+//  //        myHaveHazard := (
+//  //          sharedCond
+//  //          || (
+//  //            otherPush.valid
+//  //            && (
+//  //              myPushAddr
+//  //              === myOtherPushAddr
+//  //            )
+//  //          )
+//  //        )
+//  //      }
+//  //    }
+//
+//  //    cfg.optStallKind match {
+//  //      case RamTdpStreamStallKind.IgnoreOppositeAddr => {
+//  //        val sharedCond = (
+//  //          RegNext(
+//  //            (
+//  //              ramPort.wrEn
+//  //              || otherRamPort.wrEn
+//  //            ),
+//  //            init=False
+//  //          )
+//  //        )
+//  //        if (haveHigherPrioVecIdx) {
+//  //          myHaveHazard := (
+//  //            sharedCond
+//  //          )
+//  //        } else { // if (!haveHigherPrioVecIdx)
+//  //          myHaveHazard := (
+//  //            sharedCond
+//  //            || otherRamPort.wrEn
+//  //          )
+//  //        }
+//  //      }
+//
+//  //      case RamTdpStreamStallKind.FullAddr => {
+//  //        handleMyHaveHazardStallForAddr(
+//  //          sliceHi=ramPort.addr.high,
+//  //          sliceLo=0,
+//  //        )
+//  //      }
+//  //      case RamTdpStreamStallKind.SlicedAddr(
+//  //        sliceHi, sliceLo
+//  //      ) => {
+//  //        handleMyHaveHazardStallForAddr(
+//  //          sliceHi=sliceHi,
+//  //          sliceLo=sliceLo,
+//  //        )
+//  //      }
+//  //    }
+//
+//  //    //switch (
+//  //    //  rSavedPushFlow.fire
+//  //    //  ## myHaveHazard
+//  //    //) {
+//  //    //  is (
+//  //    //    // !rSavedPushFlow.fire
+//  //    //    // !myHaveHazard
+//  //    //    M"00"
+//  //    //  ) {
+//  //    //  }
+//  //    //  is (
+//  //    //    // !rSavedPushFlow.fire
+//  //    //    // !myHaveHazard
+//  //    //    M"01"
+//  //    //  ) {
+//  //    //  }
+//  //    //  is (
+//  //    //    // rSavedPushFlow.fire
+//  //    //    // !myHaveHazard
+//  //    //    M"10"
+//  //    //  ) {
+//  //    //  }
+//  //    //  //is (
+//  //    //  //  // rSavedPushFlow.fire
+//  //    //  //  // myHaveHazard
+//  //    //  //  M"11"
+//  //    //  //)
+//  //    //  // rSavedPushFlow.fire
+//  //    //  // myHaveHazard
+//  //    //  default {
+//  //    //  }
+//  //    //}
+//
+//  //    //ramPort.addr := push.addr
+//
+//  //    //ramPort.rdEn := (
+//  //    //  push.fire
+//  //    //  && !push.isWrite
+//  //    //)
+//
+//  //    //ramPort.wrEn := (
+//  //    //  push.fire
+//  //    //  && push.isWrite
+//  //    //)
+//
+//  //    //if (cfg.optIncludeWrByteEn) {
+//  //    //  ramPort.wrByteEn := push.byteEn
+//  //    //}
+//
+//  //    //ramPort.wrData := push.data
+//
+//  //    //pop.valid.setAsReg() init(False)
+//  //    //pop.data := ramPort.rdData
+//  //    //if (cfg.optModType_1) {
+//  //    //  pop.modPayload.setAsReg()
+//  //    //    .init(
+//  //    //      pop.modPayload.getZero
+//  //    //    )
+//  //    //}
+//
+//  //    //when (pop.fire) {
+//  //    //  pop.valid := False
+//  //    //}
+//  //    //when (
+//  //    //  //ramPort.rdEn
+//  //    //  push.fire
+//  //    //) {
+//  //    //  pop.valid := True
+//  //    //  if (cfg.optModType_1) {
+//  //    //    pop.modPayload := push.modPayload
+//  //    //  }
+//  //    //}
+//  //    //--------
+//  //    //val myPushReadyCondMost = (
+//  //    //  // *maybe* we still have correct behavior
+//  //    //  // if we assert `push.ready`
+//  //    //  // *without* checking whether
+//  //    //  // `push.valid` is asserted?
+//
+//  //    //  //push.valid
+//  //    //  //&& 
+//  //    //  (
+//  //    //    //--------
+//  //    //    //!pop.valid
+//  //    //    //|| pop.fire
+//  //    //    //--------
+//  //    //    // these produce an equivalent truth table,
+//  //    //    // so go for the one that has (slightly) simpler logic.
+//  //    //    //--------
+//  //    //    !pop.isStall
+//  //    //    //--------
+//  //    //  )
+//  //    //  && (
+//  //    //    !(
+//  //    //      (
+//  //    //        RegNext(
+//  //    //          (
+//  //    //            push.fire
+//  //    //            && push.isWrite
+//  //    //          ),
+//  //    //          init=False
+//  //    //        )
+//  //    //        && (
+//  //    //          push.addr
+//  //    //          === RegNext(push.addr)
+//  //    //        )
+//  //    //      )
+//  //    //      || (
+//  //    //        RegNext(
+//  //    //          (
+//  //    //            otherPush.fire
+//  //    //            && otherPush.isWrite
+//  //    //          ),
+//  //    //          init=False
+//  //    //        )
+//  //    //        && (
+//  //    //          push.addr
+//  //    //          === RegNext(otherPush.addr)
+//  //    //        )
+//  //    //      )
+//  //    //    )
+//  //    //  )
+//  //    //)
+//  //    //if (haveHigherPrioVecIdx) {
+//  //    //  push.ready := (
+//  //    //    myPushReadyCondMost
+//  //    //  )
+//  //    //} else { // if (!haveHigherPrioVecIdx)
+//  //    //  push.ready := (
+//  //    //    myPushReadyCondMost
+//  //    //    && (
+//  //    //      (
+//  //    //        push.addr
+//  //    //        =/= otherPush.addr
+//  //    //      )
+//  //    //      || !otherPush.valid
+//  //    //    )
+//  //    //  )
+//  //    //}
+//  //    //--------
+//  //  }
+//  //}}
+//  //--------
+//}
+// END: old `RamTrueDualPort` stuff!
+//--------
 
 //--------
 case class RamSimpleDualPortConfig[
