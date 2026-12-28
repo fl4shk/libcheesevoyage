@@ -738,7 +738,6 @@ case class LcvBusArbiter(
         //}
       }
     }
-
   }
 
   //object NoBurstsPrioState
@@ -968,7 +967,12 @@ case class LcvBusArbiter(
   ) generate new Area {
     //--------
     switch (
-      Cat(host.h2dBus.valid).asBits
+      (
+        Cat(
+          host.h2dBus.valid
+          || rSeenHostH2dFireEtc(0)
+        )
+      )
       //## host.h2dBus.isWrite
     ) {
       is (
