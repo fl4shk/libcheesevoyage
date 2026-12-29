@@ -3151,6 +3151,7 @@ case class RamSimpleDualPortConfig[
 ](
   wordType: HardType[WordT],
   depth: Int,
+  optWrFwd: Boolean=false,
   init: Option[Seq[WordT]]=None,
   initBigInt: Option[Seq[BigInt]]=None,
   arrRamStyleAltera: String="M10K",
@@ -3227,12 +3228,50 @@ case class RamSimpleDualPort[
       doAsyncRead=doAsyncRead,
     )
   )
+
   myRam.io.wrEn := io.ramIo.wrEn
   myRam.io.wrAddr := io.ramIo.wrAddr
   myRam.io.wrData := io.ramIo.wrData.asBits
   myRam.io.rdEn := io.ramIo.rdEn
   myRam.io.rdAddr := io.ramIo.rdAddr
-  io.ramIo.rdData.assignFromBits(myRam.io.rdData)
+  //io.ramIo.rdData.assignFromBits(myRam.io.rdData)
+  val myNonWrFwdArea = (
+    !cfg.optWrFwd
+  ) generate new Area {
+    //myRam.io.rdEn := io.ramIo.rdEn
+    //myRam.io.rdAddr := io.ramIo.rdAddr
+    io.ramIo.rdData.assignFromBits(myRam.io.rdData)
+  }
+  val myWrFwdArea = (
+    cfg.optWrFwd
+  ) generate new Area {
+    when (
+      io.ramIo.wrEn
+      && RegNext(io.ramIo.rdEn, init=False)
+      && (
+        io.ramIo.wrAddr
+        === RegNext(
+          io.ramIo.rdAddr,
+          init=io.ramIo.rdAddr.getZero
+        )
+      )
+    ) {
+      io.ramIo.rdData := io.ramIo.wrData
+    } elsewhen (
+      RegNext(
+        (
+          io.ramIo.wrEn
+          && io.ramIo.rdEn
+          && io.ramIo.wrAddr === io.ramIo.rdAddr
+        ),
+        init=False
+      )
+    ) {
+      io.ramIo.rdData := RegNext(io.ramIo.wrData)
+    } otherwise {
+      io.ramIo.rdData.assignFromBits(myRam.io.rdData)
+    }
+  }
 }
 
 case class PipeSimpleDualPortMemDrivePayload[
@@ -4894,6 +4933,7 @@ case class WrPulseRdPipeRamConfig[
   //optRdLatency: Int,
   optRdLatency: Int=2,
   optWrHistLength: Int=1,
+  optWrFwd: Boolean=false,
   //optRename: Boolean=false,
   initBigInt: Option[Seq[Seq[BigInt]]]=None,
   arrRamStyleAltera: String="M10K",
@@ -5307,6 +5347,7 @@ private[libcheesevoyage] case class WrPulseRdPipeRamSimpleDualPort[
     cfg=RamSimpleDualPortConfig(
       wordType=cfg.wordType(),
       depth=cfg.wordCount,
+      optWrFwd=cfg.optWrFwd,
       init=None,
       initBigInt=(
         cfg.initBigInt match {
